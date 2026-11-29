@@ -1,9 +1,9 @@
 <script lang="ts">
-  import initialData, { photoUrl } from 'virtual:cv-data';
+  import initialData, { photoUrl, images } from 'virtual:cv-data';
   import { onDestroy } from 'svelte';
   import type { TextMode } from './lib/photo';
   import Resume from './Resume.svelte';
-  import DataPanel from './lib/DataPanel.svelte';
+  import { lookupPhoto } from './lib/photomap';
   import type { CvData } from './lib/schema';
   import {
     MARGIN_MM, PAPERS, buildTree, fit, initialContacts, presetFromSearch, toggle,
@@ -27,7 +27,10 @@
   let photoOn = $state(false);
   let photoMode = $state<TextMode>('page');
   let uploadUrl = $state<string | undefined>();
-  const photoSrc = $derived(uploadUrl ?? photoUrl);
+  // Build-time photo keeps its data URL; a photo: edited later resolves through the image map.
+  let dataPhoto = $state<string | undefined>(photoUrl);
+  let photoError = $state<string | null>(null);
+  const photoSrc = $derived(uploadUrl ?? dataPhoto);
   function upload(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
@@ -48,6 +51,11 @@
   function setData(next: CvData) {
     const r = reconcile({ selected, order }, next);
     data = next;
+    const ph = lookupPhoto(next.header.photo, images, initialData.header.photo, photoUrl);
+    if (ph.ok) {
+      dataPhoto = ph.url;
+      photoError = null;
+    } else photoError = ph.error;
     selected = r.selected;
     order = r.order;
     const fresh = initialContacts(next.header);
@@ -212,7 +220,10 @@
           </div>
         {:else}
           <div role="tabpanel" id="panel-data" aria-labelledby="tab-data">
-            <DataPanel {data} onData={setData} />
+            {#if photoError}<p role="alert" class="mb-2 rounded-md bg-red-50 px-2 py-1 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{photoError}</p>{/if}
+            {#await import('./lib/DataPanel.svelte') then { default: DataPanel }}
+              <DataPanel onData={setData} />
+            {/await}
           </div>
         {/if}
       </div>

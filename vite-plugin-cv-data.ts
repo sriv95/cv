@@ -1,8 +1,10 @@
-import { resolve } from 'node:path';
+import { readdirSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { loadCvData } from './src/lib/loader';
 
 const VIRTUAL = 'virtual:cv-data';
+const IMG = /^\.(jpe?g|png|webp)$/i;
 const RESOLVED = '\0' + VIRTUAL;
 
 /** Exposes validated data/*.yaml (or data.example/) as `virtual:cv-data`. Throws on bad data. */
@@ -22,7 +24,11 @@ export function cvData(root = process.cwd()): Plugin {
         console.warn('[cv-data] data/ not found, using data.example/ (placeholder content)');
       }
       r.files.forEach((f) => this.addWatchFile(f));
-      return `export default ${JSON.stringify(r.data)};\nexport const texts = ${JSON.stringify(r.texts)};\nexport const photoUrl = ${JSON.stringify(r.photoUrl)};`;
+      // Every image in the data dir as an asset URL, so a photo: edited at runtime resolves without a rebuild.
+      const imgs = readdirSync(r.dir).filter((n) => IMG.test(extname(n))).sort();
+      const imports = imgs.map((n, i) => `import i${i} from ${JSON.stringify(join(r.dir, n) + '?url')};`).join('\n');
+      const images = `{${imgs.map((n, i) => `${JSON.stringify(n)}: i${i}`).join(', ')}}`;
+      return `${imports}\nexport const images = ${images};\nexport default ${JSON.stringify(r.data)};\nexport const texts = ${JSON.stringify(r.texts)};\nexport const photoUrl = ${JSON.stringify(r.photoUrl)};`;
     },
     configureServer(server) {
       server.watcher.add([dataDir, exampleDir]);

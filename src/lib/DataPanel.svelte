@@ -33,8 +33,7 @@
    * YAML editor for the data files. Valid edits call `onData(next)` (App reconciles selection and
    * order); invalid ones keep the last valid preview and show the error plus an editor marker.
    */
-  let { data, onData }: { data: CvData; onData: (next: CvData) => void } = $props();
-  void data;
+  let { onData }: { onData: (next: CvData) => void } = $props();
 
   let host: HTMLDivElement;
   let view: EditorView | undefined;
