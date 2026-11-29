@@ -2,25 +2,76 @@
   import type { CvData, Sections } from './lib/schema';
   import { applyOrder, type OrderState } from './lib/order';
   import { visibleContacts, type Contact } from './lib/selection';
+  import { converge, photoWidth, textBox, type TextMode } from './lib/photo';
 
-  let { cv, order, selected, contacts }: {
+  let { cv, order, selected, contacts, photo }: {
     cv: CvData;
     order: OrderState;
     selected: ReadonlySet<string>;
     contacts: Contact[];
+    /** Header photo; undefined = no photo, header renders exactly as without the feature. */
+    photo?: { src: string; mode: TextMode };
   } = $props();
 
   const rendered = $derived(applyOrder(cv, selected, order));
   const itemsOf = <K extends keyof Sections>(items: unknown, _k: K) => items as Sections[K]['items'];
   const list = $derived(visibleContacts(contacts));
+
+  let box: HTMLDivElement | undefined = $state();
+  let text: HTMLDivElement | undefined = $state();
+  let ph = $state(0);
+  let tb = $state({ width: 0, left: 0 });
+  let lastW = 0;
+
+  function sync() {
+    if (!box || !text || !photo) return;
+    const page = box.clientWidth;
+    const mode = photo.mode;
+    const el = text;
+    const h = converge(page, mode, (w) => {
+      el.style.width = `${w}px`;
+      return el.offsetHeight;
+    });
+    el.style.width = '';
+    ph = h;
+    tb = textBox(page, h, mode);
+  }
+
+  $effect(() => {
+    if (!box || !photo) return;
+    void [cv.header.name, list, photo.mode];
+    sync();
+  });
+  $effect(() => {
+    if (!box || !photo) return;
+    const b = box;
+    lastW = b.clientWidth;
+    // Only a width change reruns: our own height change must not re-trigger (no RO loop).
+    const ro = new ResizeObserver(() => {
+      if (b.clientWidth !== lastW) {
+        lastW = b.clientWidth;
+        requestAnimationFrame(sync);
+      }
+    });
+    ro.observe(b);
+    const again = () => sync();
+    window.addEventListener('beforeprint', again);
+    document.fonts?.ready.then(again);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('beforeprint', again);
+    };
+  });
 </script>
 
 <div class="font-serif text-[10.5pt] leading-[1.22] text-black">
-  <h1 class="text-center text-[20pt] font-bold leading-tight">{cv.header.name}</h1>
-  {#if list.length}
-    <p class="mt-0.5 text-center">
-      {#each list as c, i (c.key)}{#if i > 0}<span class="px-1">&bull;</span>{/if}<span class={c.key === 'address' ? '' : 'underline'}>{c.text}</span>{/each}
-    </p>
+  {#if photo}
+    <div bind:this={box} class="relative">
+      <img src={photo.src} alt="" class="absolute left-0 top-0 object-cover" style="height:{ph}px;width:{photoWidth(ph)}px" />
+      <div bind:this={text} style="margin-left:{tb.left}px;width:{tb.width}px">{@render head()}</div>
+    </div>
+  {:else}
+    {@render head()}
   {/if}
 
   {#each rendered as sec (sec.id)}
@@ -67,5 +118,14 @@
     <ul class="list-disc pl-5 marker:text-[9pt]">
       {#each bs as b (b.id)}<li class="pl-1">{b.text}</li>{/each}
     </ul>
+  {/if}
+{/snippet}
+
+{#snippet head()}
+  <h1 class="text-center text-[20pt] font-bold leading-tight">{cv.header.name}</h1>
+  {#if list.length}
+    <p class="mt-0.5 text-center">
+      {#each list as c, i (c.key)}{#if i > 0}<span class="px-1">&bull;</span>{/if}<span class={c.key === 'address' ? '' : 'underline'}>{c.text}</span>{/each}
+    </p>
   {/if}
 {/snippet}

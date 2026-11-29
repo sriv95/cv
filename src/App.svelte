@@ -1,5 +1,7 @@
 <script lang="ts">
-  import initialData from 'virtual:cv-data';
+  import initialData, { photoUrl } from 'virtual:cv-data';
+  import { onDestroy } from 'svelte';
+  import type { TextMode } from './lib/photo';
   import Resume from './Resume.svelte';
   import DataPanel from './lib/DataPanel.svelte';
   import type { CvData } from './lib/schema';
@@ -22,6 +24,20 @@
   let paperId = $state<PaperId>('a4');
   let contentH = $state(0);
   let open = $state<Set<string>>(new Set());
+  let photoOn = $state(false);
+  let photoMode = $state<TextMode>('page');
+  let uploadUrl = $state<string | undefined>();
+  const photoSrc = $derived(uploadUrl ?? photoUrl);
+  function upload(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const f = input.files?.[0];
+    if (!f) return;
+    if (uploadUrl) URL.revokeObjectURL(uploadUrl);
+    uploadUrl = URL.createObjectURL(f);
+    photoOn = true;
+    input.value = '';
+  }
+  onDestroy(() => uploadUrl && URL.revokeObjectURL(uploadUrl));
   let tab = $state<'layout' | 'data'>('layout');
 
   const tree = $derived(buildTree(data));
@@ -156,6 +172,22 @@
 
             <section class={card}>
               <h2 class={heading}>Contact</h2>
+              <div class="mb-2 space-y-1 border-b border-zinc-200 pb-2 dark:border-zinc-800">
+                <label class="flex items-center gap-2 font-medium">
+                  <input type="checkbox" class="accent-accent-600" bind:checked={photoOn} disabled={!photoSrc} /> Photo
+                </label>
+                {#if !photoSrc}<p class="text-xs text-zinc-500">Add photo: field in data/header.yaml or upload</p>{/if}
+                <label class="block text-xs">Upload photo
+                  <input type="file" accept="image/*" class="mt-0.5 block w-full text-xs" onchange={upload} />
+                </label>
+                {#if photoOn && photoSrc}
+                  <fieldset class="text-xs">
+                    <legend class="sr-only">Text position</legend>
+                    <label class="mr-3"><input type="radio" class="accent-accent-600" name="photo-mode" value="page" bind:group={photoMode} /> Page-centered</label>
+                    <label><input type="radio" class="accent-accent-600" name="photo-mode" value="remaining" bind:group={photoMode} /> Centered in remaining space</label>
+                  </fieldset>
+                {/if}
+              </div>
               <div role="group" aria-label="Contact" class="space-y-0.5">
                 {#each contacts as c, i (c.key)}
                   <div data-row role="presentation" class={rowCls('#contacts', c.key)}
@@ -189,7 +221,7 @@
     <main class="canvas flex-1 overflow-auto bg-zinc-200 p-8 dark:bg-zinc-800 print:overflow-visible print:p-0">
       <div class="page relative mx-auto bg-white shadow-xl ring-1 ring-black/5" style="width:{paper.widthMm}mm;min-height:{paper.heightMm}mm;padding:{MARGIN_MM}mm">
         <div bind:clientHeight={contentH}>
-          <Resume cv={data} {order} {selected} {contacts} />
+          <Resume cv={data} {order} {selected} {contacts} photo={photoOn && photoSrc ? { src: photoSrc, mode: photoMode } : undefined} />
         </div>
         <div class="page-end pointer-events-none absolute left-0 right-0 border-t border-dashed border-red-400" style="top:{paper.heightMm - MARGIN_MM}mm" title="End of page 1"></div>
       </div>
