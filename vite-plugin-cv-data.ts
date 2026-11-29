@@ -21,7 +21,7 @@ export function cvData(root = process.cwd()): Plugin {
         console.warn('[cv-data] data/ not found, using data.example/ (placeholder content)');
       }
       r.files.forEach((f) => this.addWatchFile(f));
-      return `export default ${JSON.stringify(r.data)};`;
+      return `export default ${JSON.stringify(r.data)};\nexport const texts = ${JSON.stringify(r.texts)};`;
     },
     configureServer(server) {
       server.watcher.add([dataDir, exampleDir]);

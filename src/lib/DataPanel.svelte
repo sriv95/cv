@@ -1,15 +1,185 @@
+<script module lang="ts">
+  import { texts as original } from 'virtual:cv-data';
+  import { openWorkspace, type ParseError, type Workspace } from './parse';
+  import type { DataFile } from './dataset';
+  import type { EditorState } from '@codemirror/state';
+
+  // Session state lives at module level so it survives switching to the Layout tab and back.
+  // Nothing is persisted: a reload starts again from the build-time texts.
+  let session: { ws: Workspace; states: Map<DataFile, EditorState>; active: DataFile; error: ParseError | null } = {
+    ws: openWorkspace(original).ws,
+    states: new Map(),
+    active: 'header',
+    error: null,
+  };
+</script>
+
 <script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import { basicSetup } from 'codemirror';
+  import { Compartment, EditorState as CmState } from '@codemirror/state';
+  import { EditorView } from '@codemirror/view';
+  import { yaml } from '@codemirror/lang-yaml';
+  import { lintGutter, setDiagnostics } from '@codemirror/lint';
+  import { oneDark } from '@codemirror/theme-one-dark';
+  import { DATA_FILES } from './dataset';
+  import { applyEdit } from './parse';
   import type { CvData } from './schema';
 
   /**
-   * Seam for the YAML editor (stage B2). `data` is the dataset in use. Call `onData(next)` with a
-   * new valid CvData to replace it at runtime; App reconciles selection and order.
+   * YAML editor for the data files. Valid edits call `onData(next)` (App reconciles selection and
+   * order); invalid ones keep the last valid preview and show the error plus an editor marker.
    */
   let { data, onData }: { data: CvData; onData: (next: CvData) => void } = $props();
   void data;
-  void onData;
+
+  let host: HTMLDivElement;
+  let view: EditorView | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const theme = new Compartment();
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const themeExt = () => (dark.matches ? oneDark : []);
+
+  let active = $state<DataFile>(session.active);
+  let error = $state<ParseError | null>(session.error);
+  const textOf = (f: DataFile) => session.states.get(f)?.doc.toString() ?? session.ws.texts[f];
+  let dirty = $state(Object.fromEntries(DATA_FILES.map((f) => [f, textOf(f) !== original[f]])) as Record<DataFile, boolean>);
+
+  const base = EditorView.theme({
+    '&': { height: '100%', fontSize: '12px' },
+    '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+    '&.cm-focused': { outline: '2px solid var(--color-indigo-500)' },
+  });
+
+  function makeState(f: DataFile, doc: string) {
+    return CmState.create({
+      doc,
+      extensions: [
+        basicSetup, yaml(), lintGutter(), base, theme.of(themeExt()),
+        EditorView.updateListener.of((u) => {
+          if (!u.docChanged) return;
+          dirty[active] = u.state.doc.toString() !== original[active];
+          clearTimeout(timer);
+          timer = setTimeout(flush, 250);
+        }),
+      ],
+    });
+  }
+
+  function mark() {
+    if (!view) return;
+    const e = error;
+    const diags = [];
+    if (e && e.file === active && e.line) {
+      const doc = view.state.doc;
+      const line = doc.line(Math.min(e.line, doc.lines));
+      const from = Math.min(line.from + Math.max((e.col ?? 1) - 1, 0), line.to);
+      diags.push({ from, to: Math.max(line.to, from), severity: 'error' as const, message: e.message });
+    }
+    view.dispatch(setDiagnostics(view.state, diags));
+  }
+
+  /** Apply the active editor's text now. */
+  function flush() {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!view) return;
+    apply(active, view.state.doc.toString());
+    mark();
+  }
+
+  function apply(f: DataFile, text: string) {
+    const res = applyEdit(session.ws, f, text);
+    if (res.ok) {
+      session.ws = res.ws;
+      session.error = error = null;
+      onData(res.data);
+    } else {
+      session.error = error = res.error;
+    }
+  }
+
+  function show(f: DataFile) {
+    if (view) {
+      flush();
+      session.states.set(active, view.state);
+    }
+    active = session.active = f;
+    view?.setState(session.states.get(f) ?? makeState(f, textOf(f)));
+    view?.dispatch({ effects: theme.reconfigure(themeExt()) });
+    mark();
+  }
+
+  function replace(f: DataFile, text: string) {
+    if (f !== active || !view) return;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    flush();
+  }
+
+  function resetFile() {
+    replace(active, original[active]);
+  }
+
+  function resetAll() {
+    clearTimeout(timer);
+    session.ws = openWorkspace(original).ws;
+    session.states.clear();
+    session.error = error = null;
+    for (const f of DATA_FILES) dirty[f] = false;
+    onData(openWorkspace(original).data);
+    view?.setState(makeState(active, original[active]));
+    mark();
+  }
+
+  const onScheme = () => view?.dispatch({ effects: theme.reconfigure(themeExt()) });
+
+  onMount(() => {
+    view = new EditorView({ parent: host, state: session.states.get(active) ?? makeState(active, textOf(active)) });
+    view.dispatch({ effects: theme.reconfigure(themeExt()) });
+    mark();
+    dark.addEventListener('change', onScheme);
+  });
+
+  onDestroy(() => {
+    dark.removeEventListener('change', onScheme);
+    if (view) {
+      if (timer) flush();
+      session.states.set(active, view.state);
+      view.destroy();
+      view = undefined;
+    }
+  });
+
+  const anyDirty = $derived(DATA_FILES.some((f) => dirty[f]));
+  const btn =
+    'rounded-md border border-zinc-300 bg-white px-2 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-accent-500 disabled:pointer-events-none disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800';
 </script>
 
-<div class="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-  Data editor coming soon.
+<div class="no-print space-y-2">
+  <div role="tablist" aria-label="Data files" class="flex flex-wrap gap-1">
+    {#each DATA_FILES as f (f)}
+      <button
+        role="tab" aria-selected={active === f} id="data-tab-{f}"
+        class="rounded-md px-2 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-accent-500 {active === f ? 'bg-accent-600 text-white' : 'bg-zinc-200 text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'}"
+        onclick={() => show(f)}
+      >{f}{dirty[f] ? '*' : ''}</button>
+    {/each}
+  </div>
+
+  <div bind:this={host} class="h-[55vh] overflow-hidden rounded-lg border border-zinc-300 dark:border-zinc-700" aria-label="{active}.yaml editor"></div>
+
+  <div class="min-h-5 text-xs" role="status">
+    {#if error}
+      <p class="rounded-md bg-red-50 px-2 py-1 text-red-700 dark:bg-red-500/10 dark:text-red-400">
+        {error.file}.yaml{error.line ? `:${error.line}` : ''}: {error.message}
+      </p>
+    {:else}
+      <p class="text-green-700 dark:text-green-400">Valid. Preview updated.</p>
+    {/if}
+  </div>
+
+  <div class="flex gap-2">
+    <button type="button" class={btn} disabled={!dirty[active]} onclick={resetFile}>Reset file</button>
+    <button type="button" class={btn} disabled={!anyDirty && !error} onclick={resetAll}>Reset all</button>
+  </div>
 </div>
