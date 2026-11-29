@@ -1,0 +1,9 @@
+title: Projects
+items:
+  - id: proj-example-app
+    name: Example App
+    stack: TypeScript, Svelte
+    date: 2024
+    bullets:
+      - id: proj-example-app-1
+        text: Built a placeholder application end to end.

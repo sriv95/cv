@@ -49,12 +49,22 @@ Separate script (not part of `npm run verify`). It never touches `data/`: it cop
 
 Gotcha: Svelte does not rewrite an inline style whose state value did not change, so code that clears `el.style.width` while measuring must restore it (`src/Resume.svelte` `sync`).
 
+## Overflow and links
+
+    npm run verify:overflow   # node skills/verify-cv/overflow.mjs [outDir]
+
+Separate script (not part of `npm run verify`). Builds into scratch `--outDir`s under `$VERIFY_SCRATCH` (default `os.tmpdir()/cv-overflow-verify`), previews with `--bypass-lock`.
+
+- o1/o2: dataset `skills/verify-cv/fixtures/overflow/` (data.example plus 8 experience items, loaded via `CV_DATA_DIR`) shows the `role="alert"` text "Overflows one A4 page (2 pages)..." and the print PDF has 2 pages (meter == PDF). Fit math itself is unit-tested in `tests/selection.test.ts` (`fit`).
+- o3/o4: default build PDF has 1 page and pdfjs `getAnnotations()` returns Link annotations for `mailto:`, github and linkedin `https:` URLs.
+- Evidence: `overflow-a4.pdf`, `links-default-a4.pdf` in the out dir.
+
 ## Gotchas
 
 - `pdftotext`, `pdfinfo`, `pdffonts` may be missing; the script uses `pdfjs-dist` and scans the PDF bytes for `/FontName`.
 - Font names are read from raw bytes: if Chromium starts compressing descriptors, g1 fails; switch to a different check.
 - If real data overflows one page, a1 fails: that is a true result. Trim items or use a preset, then rerun.
-- The overflow branch (more than 1 page) is only exercised when the default data overflows.
+- The overflow branch is exercised by `npm run verify:overflow`, not by `npm run verify`.
 - Do not name verification files `*.test.ts` or put them in `tests/`: vitest would run them.
 
 ## Cleanup

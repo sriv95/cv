@@ -1,0 +1,11 @@
+title: Education
+items:
+  - id: edu-example-univ
+    org: Example University
+    location: Example City
+    degree: B.S. in Computer Science
+    dates: 2020 - 2024
+    coursework: [Algorithms, Linear Algebra, Machine Learning, Probability & Random Variables, Dynamic Systems & Control, Data Science, Computational Structures, Circuits & Electronics, Programming in C & Assembly, Differential Equations]
+    bullets:
+      - id: edu-example-univ-gpa
+        text: "GPA: 3.8/4.0"

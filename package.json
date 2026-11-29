@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",
     "verify": "node skills/verify-cv/verify.mjs",
-    "verify:photo": "node skills/verify-cv/photo.mjs"
+    "verify:photo": "node skills/verify-cv/photo.mjs",
+    "verify:overflow": "node skills/verify-cv/overflow.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.2",

@@ -1,0 +1,114 @@
+title: Experience
+items:
+  - id: exp-over-1
+    role: Software Engineer 1
+    org: Overflow Co 1
+    location: Example City
+    dates: Jan 2011 - Dec 2011
+    bullets:
+      - id: exp-over-1-1
+        text: Built and shipped placeholder feature 1 for overflow company 1, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-1-2
+        text: Built and shipped placeholder feature 2 for overflow company 1, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-1-3
+        text: Built and shipped placeholder feature 3 for overflow company 1, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-1-4
+        text: Built and shipped placeholder feature 4 for overflow company 1, covering design, implementation, testing and rollout across several teams.
+  - id: exp-over-2
+    role: Software Engineer 2
+    org: Overflow Co 2
+    location: Example City
+    dates: Jan 2012 - Dec 2012
+    bullets:
+      - id: exp-over-2-1
+        text: Built and shipped placeholder feature 1 for overflow company 2, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-2-2
+        text: Built and shipped placeholder feature 2 for overflow company 2, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-2-3
+        text: Built and shipped placeholder feature 3 for overflow company 2, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-2-4
+        text: Built and shipped placeholder feature 4 for overflow company 2, covering design, implementation, testing and rollout across several teams.
+  - id: exp-over-3
+    role: Software Engineer 3
+    org: Overflow Co 3
+    location: Example City
+    dates: Jan 2013 - Dec 2013
+    bullets:
+      - id: exp-over-3-1
+        text: Built and shipped placeholder feature 1 for overflow company 3, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-3-2
+        text: Built and shipped placeholder feature 2 for overflow company 3, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-3-3
+        text: Built and shipped placeholder feature 3 for overflow company 3, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-3-4
+        text: Built and shipped placeholder feature 4 for overflow company 3, covering design, implementation, testing and rollout across several teams.
+  - id: exp-over-4
+    role: Software Engineer 4
+    org: Overflow Co 4
+    location: Example City
+    dates: Jan 2014 - Dec 2014
+    bullets:
+      - id: exp-over-4-1
+        text: Built and shipped placeholder feature 1 for overflow company 4, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-4-2
+        text: Built and shipped placeholder feature 2 for overflow company 4, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-4-3
+        text: Built and shipped placeholder feature 3 for overflow company 4, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-4-4
+        text: Built and shipped placeholder feature 4 for overflow company 4, covering design, implementation, testing and rollout across several teams.
+  - id: exp-over-5
+    role: Software Engineer 5
+    org: Overflow Co 5
+    location: Example City
+    dates: Jan 2015 - Dec 2015
+    bullets:
+      - id: exp-over-5-1
+        text: Built and shipped placeholder feature 1 for overflow company 5, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-5-2
+        text: Built and shipped placeholder feature 2 for overflow company 5, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-5-3
+        text: Built and shipped placeholder feature 3 for overflow company 5, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-5-4
+        text: Built and shipped placeholder feature 4 for overflow company 5, covering design, implementation, testing and rollout across several teams.
+  - id: exp-over-6
+    role: Software Engineer 6
+    org: Overflow Co 6
+    location: Example City
+    dates: Jan 2016 - Dec 2016
+    bullets:
+      - id: exp-over-6-1
+        text: Built and shipped placeholder feature 1 for overflow company 6, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-6-2
+        text: Built and shipped placeholder feature 2 for overflow company 6, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-6-3
+        text: Built and shipped placeholder feature 3 for overflow company 6, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-6-4
+        text: Built and shipped placeholder feature 4 for overflow company 6, covering design, implementation, testing and rollout across several teams.
+  - id: exp-over-7
+    role: Software Engineer 7
+    org: Overflow Co 7
+    location: Example City
+    dates: Jan 2017 - Dec 2017
+    bullets:
+      - id: exp-over-7-1
+        text: Built and shipped placeholder feature 1 for overflow company 7, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-7-2
+        text: Built and shipped placeholder feature 2 for overflow company 7, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-7-3
+        text: Built and shipped placeholder feature 3 for overflow company 7, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-7-4
+        text: Built and shipped placeholder feature 4 for overflow company 7, covering design, implementation, testing and rollout across several teams.
+  - id: exp-over-8
+    role: Software Engineer 8
+    org: Overflow Co 8
+    location: Example City
+    dates: Jan 2018 - Dec 2018
+    bullets:
+      - id: exp-over-8-1
+        text: Built and shipped placeholder feature 1 for overflow company 8, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-8-2
+        text: Built and shipped placeholder feature 2 for overflow company 8, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-8-3
+        text: Built and shipped placeholder feature 3 for overflow company 8, covering design, implementation, testing and rollout across several teams.
+      - id: exp-over-8-4
+        text: Built and shipped placeholder feature 4 for overflow company 8, covering design, implementation, testing and rollout across several teams.
