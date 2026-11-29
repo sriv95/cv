@@ -1,5 +1,4 @@
 declare module 'virtual:cv-data' {
-  import type { CvData } from './lib/schema';
-  const data: CvData;
+  const data: import('./lib/schema').CvData;
   export default data;
 }
