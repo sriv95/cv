@@ -8,6 +8,15 @@ export interface TreeNode {
   children: TreeNode[];
 }
 
+/** Tree id of an education item's coursework line (toggled like a bullet). */
+export const courseworkId = (itemId: string) => `${itemId}-coursework`;
+
+/** Printed text of a coursework list; undefined when absent or empty. */
+export function courseworkText(list?: readonly string[]): string | undefined {
+  const t = (list ?? []).map((c) => c.trim()).filter(Boolean).join(', ');
+  return t || undefined;
+}
+
 function itemLabel(sid: SectionId, item: Record<string, unknown>): string {
   const s = (k: string) => String(item[k] ?? '');
   switch (sid) {
@@ -38,7 +47,12 @@ export function buildTree(data: CvData): Record<SectionId, TreeNode> {
           id: it.id,
           kind: 'item' as const,
           label: itemLabel(sid, it),
-          children: (it.bullets ?? []).map((b) => ({ id: b.id, kind: 'bullet' as const, label: b.text, children: [] })),
+          children: [
+            ...(sid === 'education' && courseworkText(it.coursework as string[] | undefined)
+              ? [{ id: courseworkId(it.id), kind: 'bullet' as const, label: `Coursework: ${courseworkText(it.coursework as string[])}`, children: [] }]
+              : []),
+            ...(it.bullets ?? []).map((b) => ({ id: b.id, kind: 'bullet' as const, label: b.text, children: [] })),
+          ],
         }),
       ),
     };
@@ -147,6 +161,22 @@ export function telHref(text: string): string | undefined {
   const t = text.trim();
   const digits = t.replace(/\D/g, '');
   return digits ? `tel:${t.startsWith('+') ? '+' : ''}${digits}` : undefined;
+}
+
+/** Link target for a contact: mailto for email, tel for phone, header URL for github/linkedin; none for address. */
+export function contactHref(c: Contact, h: Header): string | undefined {
+  switch (c.key) {
+    case 'email':
+      return c.text.trim() ? `mailto:${c.text.trim()}` : undefined;
+    case 'phone':
+      return telHref(c.text);
+    case 'github':
+      return h.github;
+    case 'linkedin':
+      return h.linkedin;
+    default:
+      return undefined;
+  }
 }
 
 const phoneText = (p?: string) => (p === undefined || p.trim().toUpperCase() === 'TODO' ? '' : p.trim());

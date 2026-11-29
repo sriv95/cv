@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { loadCvData } from '../src/lib/loader';
 import {
   MARGIN_MM, PAPERS, fit, initialContacts, initialSelection, move, presetFromSearch,
-  sectionOrder, telHref, toggle, visibleContacts,
+  buildTree, contactHref, courseworkId, courseworkText, sectionOrder, telHref, toggle, visibleContacts,
 } from '../src/lib/selection';
 
 const dir = resolve(__dirname, '../data.example');
@@ -89,5 +89,38 @@ describe('?preset', () => {
     expect(presetFromSearch('?preset=short', data.presets)?.id).toBe('short');
     expect(presetFromSearch('?preset=nope', data.presets)).toBeUndefined();
     expect(presetFromSearch('', data.presets)).toBeUndefined();
+  });
+});
+
+describe('coursework', () => {
+  it('text joins with commas, empty is undefined', () => {
+    expect(courseworkText(['A', ' B ', ''])).toBe('A, B');
+    expect(courseworkText([])).toBeUndefined();
+    expect(courseworkText(undefined)).toBeUndefined();
+  });
+  it('is a toggleable child of the education item, absent when omitted', () => {
+    const item = data.sections.education.items[0];
+    const cid = courseworkId(item.id);
+    expect(buildTree(data).education.children[0].children[0].id).toBe(cid);
+    let s = initialSelection(data);
+    expect(s.has(cid)).toBe(true);
+    s = toggle(data, s, cid);
+    expect(s.has(cid)).toBe(false);
+    expect(s.has(item.id)).toBe(true);
+    const bare = structuredClone(data);
+    delete bare.sections.education.items[0].coursework;
+    expect(buildTree(bare).education.children[0].children.map((c) => c.id)).not.toContain(cid);
+  });
+});
+
+describe('contactHref', () => {
+  it('builds mailto, tel and header urls; none for address', () => {
+    const c = initialContacts({ ...data.header, phone: '+66 81 234 5678' });
+    const h = (k: string) => contactHref(c.find((x) => x.key === k)!, data.header);
+    expect(h('email')).toBe(`mailto:${data.header.email}`);
+    expect(h('phone')).toBe('tel:+66812345678');
+    expect(h('github')).toBe(data.header.github);
+    expect(h('linkedin')).toBe(data.header.linkedin);
+    expect(h('address')).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CvData, Sections } from './lib/schema';
   import { applyOrder, type OrderState } from './lib/order';
-  import { telHref, visibleContacts, type Contact } from './lib/selection';
+  import { contactHref, courseworkId, courseworkText, visibleContacts, type Contact } from './lib/selection';
   import { converge, photoWidth, textBox, type TextMode } from './lib/photo';
 
   let { cv, order, selected, contacts, photo }: {
@@ -84,6 +84,7 @@
           <div class="mb-1">
             <div class="flex justify-between font-bold"><span>{it.org} | {it.location}</span><i class="font-normal">{it.dates}</i></div>
             <div class="italic">{it.degree}</div>
+            {#if courseworkText(it.coursework) && selected.has(courseworkId(it.id))}<div><b>Coursework</b>: {courseworkText(it.coursework)}</div>{/if}
             {@render list_(it.bullets)}
           </div>
         {/each}
@@ -126,7 +127,7 @@
   <h1 class="text-center text-[20pt] font-bold leading-tight">{cv.header.name}</h1>
   {#if list.length}
     <p class="mt-0.5 text-center">
-      {#each list as c, i (c.key)}{#if i > 0}<span class="px-1">&bull;</span>{/if}{#if c.key === 'phone' && telHref(c.text)}<a href={telHref(c.text)} class="underline">{c.text}</a>{:else}<span class={c.key === 'address' ? '' : 'underline'}>{c.text}</span>{/if}{/each}
+      {#each list as c, i (c.key)}{#if i > 0}<span class="px-1">&bull;</span>{/if}{@const href = contactHref(c, cv.header)}{#if href}<span><a {href} class="underline">{c.text}</a></span>{:else}<span class={c.key === 'address' ? '' : 'underline'}>{c.text}</span>{/if}{/each}
     </p>
   {/if}
 {/snippet}

@@ -41,6 +41,8 @@ export const education = z.object({
   location: text,
   degree: text,
   dates: date,
+  /** Optional course names, printed as one "Coursework:" line under the degree. */
+  coursework: z.array(text).optional(),
   bullets,
 });
 export const experience = z.object({
