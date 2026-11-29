@@ -1,0 +1,10 @@
+title: Education
+items:
+  - id: edu-example-univ
+    org: Example University
+    location: Example City
+    degree: B.S. in Computer Science
+    dates: 2020 - 2024
+    bullets:
+      - id: edu-example-univ-gpa
+        text: "GPA: 3.8/4.0"

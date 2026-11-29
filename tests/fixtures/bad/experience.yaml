@@ -1,0 +1,12 @@
+title: Experience
+items:
+  - id: exp-example-co
+    role: Software Engineer
+    org: Example Co
+    location: Example City
+    dates: Jun 2024 - Present
+    bullets:
+      - id: exp-example-co-1
+        text: Built an example service used by many placeholder users.
+      - id: exp-example-co-2
+        text: Reduced example latency by 40%.

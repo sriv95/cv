@@ -1,0 +1,80 @@
+import { z } from 'zod';
+
+/** Stable id: lowercase kebab-case. Sections use their file name as id. */
+export const id = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'id must be lowercase kebab-case');
+const text = z.string().min(1);
+/** Dates may be written bare in YAML (2024); coerce to string. */
+const date = z.union([z.string().min(1), z.number()]).transform(String);
+
+export const bullet = z.object({ id, text });
+
+export const header = z.object({
+  name: text,
+  address: text,
+  email: z.string().email(),
+  phone: text.optional(),
+  github: z.string().url(),
+  linkedin: z.string().url(),
+});
+
+const bullets = z.array(bullet).default([]);
+
+export const education = z.object({
+  id,
+  org: text,
+  location: text,
+  degree: text,
+  dates: date,
+  bullets,
+});
+export const experience = z.object({
+  id,
+  role: text,
+  org: text,
+  location: text,
+  dates: date,
+  bullets,
+});
+export const project = z.object({
+  id,
+  name: text,
+  stack: text.optional(),
+  date: date,
+  bullets,
+});
+export const skill = z.object({ id, label: text, text });
+export const award = z.object({ id, text, date: date.optional() });
+
+const section = <T extends z.ZodType>(item: T) =>
+  z.object({ title: text, items: z.array(item) });
+
+export const SECTION_IDS = ['education', 'skills', 'experience', 'projects', 'awards'] as const;
+export type SectionId = (typeof SECTION_IDS)[number];
+
+export const sectionSchemas = {
+  education: section(education),
+  skills: section(skill),
+  experience: section(experience),
+  projects: section(project),
+  awards: section(award),
+} as const;
+
+export const preset = z.object({
+  id,
+  name: text,
+  /** Section ids in display order. Omitted: default order. */
+  order: z.array(z.enum(SECTION_IDS)).optional(),
+  /** Section/item/bullet ids to show. Omitted: everything. */
+  include: z.array(id).optional(),
+});
+export const presets = z.object({ presets: z.array(preset) });
+
+export type Header = z.infer<typeof header>;
+export type Preset = z.infer<typeof preset>;
+export type Sections = { [K in SectionId]: z.infer<(typeof sectionSchemas)[K]> & { id: K } };
+export type CvData = {
+  header: Header;
+  sections: Sections;
+  presets: Preset[];
+  defaultOrder: SectionId[];
+};

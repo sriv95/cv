@@ -1,0 +1,7 @@
+presets:
+  - id: full
+    name: Full
+  - id: short
+    name: One page
+    order: [education, skills, experience, projects]
+    include: [education, skills, experience, projects, exp-example-co, exp-example-co-1]

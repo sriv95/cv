@@ -1,0 +1,8 @@
+title: Skills & Technical Tools
+items:
+  - id: skill-tools
+    label: Languages
+    text: Python, TypeScript, SQL
+  - id: skill-tools
+    label: Tools
+    text: Git, Docker, Linux
