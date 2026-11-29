@@ -12,6 +12,9 @@
     active: 'header',
     error: null,
   };
+  // Stored editor states outlive the component instance that created them, so their update
+  // listener must reach the live instance, not the one captured when the state was made.
+  let onDocChanged: (() => void) | undefined;
 </script>
 
 <script lang="ts">
@@ -57,13 +60,17 @@
       extensions: [
         basicSetup, yaml(), lintGutter(), base, theme.of(themeExt()),
         EditorView.updateListener.of((u) => {
-          if (!u.docChanged) return;
-          dirty[active] = u.state.doc.toString() !== original[active];
-          clearTimeout(timer);
-          timer = setTimeout(flush, 250);
+          if (u.docChanged) onDocChanged?.();
         }),
       ],
     });
+  }
+
+  function docChanged() {
+    if (!view) return;
+    dirty[active] = view.state.doc.toString() !== original[active];
+    clearTimeout(timer);
+    timer = setTimeout(flush, 250);
   }
 
   function mark() {
@@ -134,6 +141,7 @@
   const onScheme = () => view?.dispatch({ effects: theme.reconfigure(themeExt()) });
 
   onMount(() => {
+    onDocChanged = docChanged;
     view = new EditorView({ parent: host, state: session.states.get(active) ?? makeState(active, textOf(active)) });
     view.dispatch({ effects: theme.reconfigure(themeExt()) });
     mark();
@@ -141,6 +149,7 @@
   });
 
   onDestroy(() => {
+    if (onDocChanged === docChanged) onDocChanged = undefined;
     dark.removeEventListener('change', onScheme);
     if (view) {
       if (timer) flush();

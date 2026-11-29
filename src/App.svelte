@@ -170,7 +170,7 @@
             </section>
 
             <section class={card}>
-              <fieldset>
+              <fieldset class="min-w-0">
                 <legend class={heading}>Sections</legend>
                 {#each sectionNodes as n, i (n.id)}
                   {@render node(n, 0, null, i, sectionNodes.length)}

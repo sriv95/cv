@@ -13,7 +13,7 @@ Surface: web app, left panel plus paper preview, Export button calls `window.pri
 
 One-time: `npx playwright install chromium`. Needs `data/` (real, gitignored) or a copy of `data.example/`.
 
-The script builds, starts `vite preview` on a random port (4300-4799, killed by PID at exit), drives the page, and prints one `PASS`/`FAIL` line per check. Exit 0 only if all pass. Default out dir is the Space scratchpad; pass another path to change it. Evidence (PDFs, `default.png`) goes there, never into the repo.
+The script builds, starts `vite preview` on a random port (4300-4799, killed by PID at exit), drives the page, and prints one `PASS`/`FAIL` line per check. Exit 0 only if all pass. Default out dir is `verify-out/` in the repo (gitignored); pass a path as argument or set `VERIFY_OUT` to change it. Evidence goes there: PDFs, `default.png`, `ui-light.png`, `ui-dark.png`, `ui-dark-data.png` (Data tab open).
 
 ## Doctor
 
@@ -30,6 +30,10 @@ Build must succeed and data must exist. If a port clash occurs, rerun (the port 
 - f: header centered; contacts in order address, email, github, linkedin; github reads `github.com/...` without scheme.
 - g: EB Garamond font descriptor and `/FontFile` stream in the PDF; no request to fonts.googleapis.com or gstatic.com.
 - h: `?preset=projects-focus` shows Projects first.
+
+- i: Data tab. Drive the editor with `page.locator('.cm-content').click()`, `keyboard.press('ControlOrMeta+A')`, `keyboard.insertText(text)`, wait 500 ms (250 ms debounce). Checks: edit a project name shows in the preview and `projects*` tab; invalid YAML shows `projects.yaml:<line>` and a `.cm-lintRange-error` on that line while the preview keeps the last valid text; Reset file and Reset all clear `*`; reload shows build-time data and empty local/sessionStorage.
+- e3-e8: reorder. Real data may have one bullet per item, so the script adds a second bullet through the editor, then in Layout expands Projects and the item and clicks `Move <label> up/down` (preview `li` order changes), drags the handle (`[draggable=true]`) onto the row above with `locator.dragTo` (Playwright drives native HTML5 DnD in Chromium), moves an item down, then edits YAML and asserts order and unchecked state survive.
+- f1/f2: PDF is 1 page with no panel, header or editor text, also with the Data tab open. g3: light and dark screenshots via `page.emulateMedia({ colorScheme })`.
 
 ## Gotchas
 
