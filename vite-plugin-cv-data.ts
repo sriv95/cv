@@ -7,7 +7,8 @@ const RESOLVED = '\0' + VIRTUAL;
 
 /** Exposes validated data/*.yaml (or data.example/) as `virtual:cv-data`. Throws on bad data. */
 export function cvData(root = process.cwd()): Plugin {
-  const dataDir = resolve(root, 'data');
+  // CV_DATA_DIR: verify scripts build from a scratch copy instead of data/
+  const dataDir = process.env.CV_DATA_DIR ? resolve(process.env.CV_DATA_DIR) : resolve(root, 'data');
   const exampleDir = resolve(root, 'data.example');
   let warned = false;
   return {

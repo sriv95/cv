@@ -28,11 +28,12 @@
     const page = box.clientWidth;
     const mode = photo.mode;
     const el = text;
+    const prev = el.style.width; // measuring overwrites it; Svelte will not rewrite an unchanged value, so restore
     const h = converge(page, mode, (w) => {
       el.style.width = `${w}px`;
       return el.offsetHeight;
     });
-    el.style.width = '';
+    el.style.width = prev;
     ph = h;
     tb = textBox(page, h, mode);
   }

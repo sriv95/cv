@@ -35,6 +35,20 @@ Build must succeed and data must exist. If a port clash occurs, rerun (the port 
 - e3-e8: reorder. Real data may have one bullet per item, so the script adds a second bullet through the editor, then in Layout expands Projects and the item and clicks `Move <label> up/down` (preview `li` order changes), drags the handle (`[draggable=true]`) onto the row above with `locator.dragTo` (Playwright drives native HTML5 DnD in Chromium), moves an item down, then edits YAML and asserts order and unchecked state survive.
 - f1/f2: PDF is 1 page with no panel, header or editor text, also with the Data tab open. g3: light and dark screenshots via `page.emulateMedia({ colorScheme })`.
 
+## Photo
+
+    npm run verify:photo      # node skills/verify-cv/photo.mjs [outDir]
+
+Separate script (not part of `npm run verify`). It never touches `data/`: it copies it to `$VERIFY_SCRATCH` (default `os.tmpdir()/cv-photo-verify`), adds `photo: photo.jpg` and a 600x800 JPEG drawn by Chromium canvas, and builds with `CV_DATA_DIR=<copy>` (env override in `vite-plugin-cv-data.ts`) into scratch `--outDir`s. Also builds commit `e3a3ad9^` from `git archive` (real data copied in) as the pre-feature baseline. Previews use `--bypass-lock` (Vite allows one preview per project otherwise).
+
+- a: photo off: PDF text items and positions equal to the pre-feature build (1 page, max delta 0 pt); header DOM geometry equal; no `img`.
+- b: photo on (plain and long wrapping address), both text modes, screen and print emulation (viewport = A4 content width): photo at content left, top equals name top, height equals header block within 1 px, aspect 3:4, `object-fit: cover`, text center equals page center (Page-centered) or free-space center after photo + 12 px gap (Remaining), no photo/text rect overlap, PDF 1 page.
+- c: upload via `input[type=file]`: `src` becomes `blob:`, top-left pixel changes blue to red; reload restores the data URL and toggle off.
+- d: no-photo build: Photo toggle disabled, hint shown.
+- Evidence in out dir: `photo-{plain,wrapped}-{page,remaining}.{png,pdf}`, `photo-uploaded.png`, `photo-a-*.pdf`.
+
+Gotcha: Svelte does not rewrite an inline style whose state value did not change, so code that clears `el.style.width` while measuring must restore it (`src/Resume.svelte` `sync`).
+
 ## Gotchas
 
 - `pdftotext`, `pdfinfo`, `pdffonts` may be missing; the script uses `pdfjs-dist` and scans the PDF bytes for `/FontName`.
