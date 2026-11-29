@@ -15,11 +15,19 @@ const photoFile = z
   .refine((s) => s !== '.' && !s.includes('..'), 'photo must not contain ".."')
   .regex(/\.(jpe?g|png|webp)$/i, 'photo must be .jpg, .jpeg, .png or .webp');
 
+/** Phone: digits, spaces, + - ( ) and "."; empty or the TODO placeholder means "not set" (hidden). */
+const phone = z
+  .string()
+  .refine(
+    (s) => s.trim() === '' || s.trim() === 'TODO' || /^[0-9 +\-().]+$/.test(s),
+    'phone may only contain digits, spaces, + - ( ) and "." (or be empty / TODO)',
+  );
+
 export const header = z.object({
   name: text,
   address: text,
   email: z.string().email(),
-  phone: text.optional(),
+  phone: phone.optional(),
   github: z.string().url(),
   linkedin: z.string().url(),
   photo: photoFile.optional(),

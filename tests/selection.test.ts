@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { loadCvData } from '../src/lib/loader';
 import {
   MARGIN_MM, PAPERS, fit, initialContacts, initialSelection, move, presetFromSearch,
-  sectionOrder, toggle, visibleContacts,
+  sectionOrder, telHref, toggle, visibleContacts,
 } from '../src/lib/selection';
 
 const dir = resolve(__dirname, '../data.example');
@@ -51,11 +51,25 @@ describe('order', () => {
 describe('contacts', () => {
   it('order, short urls, hide blank and off', () => {
     const c = initialContacts(data.header);
-    expect(c.map((x) => x.key)).toEqual(['address', 'email', 'github', 'linkedin']);
-    expect(c[3].text).toBe('linkedin.com/in/example');
-    c[1].on = false;
+    expect(c.map((x) => x.key)).toEqual(['address', 'phone', 'email', 'github', 'linkedin']);
+    expect(c[4].text).toBe('linkedin.com/in/example');
+    c[2].on = false;
     c[0].text = '  ';
-    expect(visibleContacts(c).map((x) => x.key)).toEqual(['github', 'linkedin']);
+    c[1].text = '+66 (81) 234-5678';
+    expect(visibleContacts(c).map((x) => x.key)).toEqual(['phone', 'github', 'linkedin']);
+  });
+  it('phone hidden when empty or TODO', () => {
+    for (const phone of [undefined, '', '  ', 'TODO'])
+      expect(visibleContacts(initialContacts({ ...data.header, phone })).map((x) => x.key)).not.toContain('phone');
+  });
+  it('phone shown as written, tel href sanitized', () => {
+    const c = initialContacts({ ...data.header, phone: '+66 (81) 234-5678' });
+    expect(visibleContacts(c).map((x) => x.key)).toContain('phone');
+    expect(c[1].text).toBe('+66 (81) 234-5678');
+    expect(telHref(c[1].text)).toBe('tel:+66812345678');
+    expect(telHref('081.234.5678')).toBe('tel:0812345678');
+    expect(telHref('1+2')).toBe('tel:12');
+    expect(telHref('---')).toBeUndefined();
   });
 });
 

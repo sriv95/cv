@@ -132,7 +132,7 @@ export function move<T>(list: readonly T[], index: number, delta: number): T[] {
   return out;
 }
 
-export type ContactKey = 'address' | 'email' | 'github' | 'linkedin';
+export type ContactKey = 'address' | 'phone' | 'email' | 'github' | 'linkedin';
 export interface Contact {
   key: ContactKey;
   label: string;
@@ -142,10 +142,20 @@ export interface Contact {
 
 const shortUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
 
+/** `tel:` href from a phone text: digits and a leading + only. Undefined when no digits. */
+export function telHref(text: string): string | undefined {
+  const t = text.trim();
+  const digits = t.replace(/\D/g, '');
+  return digits ? `tel:${t.startsWith('+') ? '+' : ''}${digits}` : undefined;
+}
+
+const phoneText = (p?: string) => (p === undefined || p.trim().toUpperCase() === 'TODO' ? '' : p.trim());
+
 /** Header contact fields in fixed default order, all on; github/linkedin shown without scheme. */
 export function initialContacts(h: Header): Contact[] {
   return [
     { key: 'address', label: 'Address', text: h.address, on: true },
+    { key: 'phone', label: 'Phone', text: phoneText(h.phone), on: true },
     { key: 'email', label: 'Email', text: h.email, on: true },
     { key: 'github', label: 'GitHub', text: shortUrl(h.github), on: true },
     { key: 'linkedin', label: 'LinkedIn', text: shortUrl(h.linkedin), on: true },

@@ -85,3 +85,19 @@ describe('header photo', () => {
     expect(loadCvData(fx('good'), fx('none')).photoUrl).toBeUndefined();
   });
 });
+
+describe('header phone', () => {
+  const base = header.parse(parseYaml(readFileSync(resolve(fx('good'), 'header.yaml'), 'utf8')));
+  it('accepts valid, empty, TODO and absent', () => {
+    for (const phone of ['+66 81 234 5678', '(02) 123-4567', '081.234.5678', '', 'TODO'])
+      expect(header.safeParse({ ...base, phone }).success, phone).toBe(true);
+    expect(header.safeParse(base).success).toBe(true);
+  });
+  it('rejects other characters with a clear error', () => {
+    for (const phone of ['call me', '081x234', '081;rm', 'tel:081']) {
+      const r = header.safeParse({ ...base, phone });
+      expect(r.success, phone).toBe(false);
+      expect(JSON.stringify(r.error?.issues)).toMatch(/phone may only contain digits/);
+    }
+  });
+});

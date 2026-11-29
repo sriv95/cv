@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CvData, Sections } from './lib/schema';
   import { applyOrder, type OrderState } from './lib/order';
-  import { visibleContacts, type Contact } from './lib/selection';
+  import { telHref, visibleContacts, type Contact } from './lib/selection';
   import { converge, photoWidth, textBox, type TextMode } from './lib/photo';
 
   let { cv, order, selected, contacts, photo }: {
@@ -126,7 +126,7 @@
   <h1 class="text-center text-[20pt] font-bold leading-tight">{cv.header.name}</h1>
   {#if list.length}
     <p class="mt-0.5 text-center">
-      {#each list as c, i (c.key)}{#if i > 0}<span class="px-1">&bull;</span>{/if}<span class={c.key === 'address' ? '' : 'underline'}>{c.text}</span>{/each}
+      {#each list as c, i (c.key)}{#if i > 0}<span class="px-1">&bull;</span>{/if}{#if c.key === 'phone' && telHref(c.text)}<a href={telHref(c.text)} class="underline">{c.text}</a>{:else}<span class={c.key === 'address' ? '' : 'underline'}>{c.text}</span>{/if}{/each}
     </p>
   {/if}
 {/snippet}
