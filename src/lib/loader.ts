@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { parse } from 'yaml';
 import { DATA_FILES, CvDataError, assembleDataset, fileSchemas, type DataFile } from './dataset';
 import type { CvData } from './schema';
@@ -15,7 +15,11 @@ export interface LoadResult {
   files: string[];
   /** Raw YAML text of each file, as read. */
   texts: Record<DataFile, string>;
+  /** Data URL of header.photo (original bytes), when set. */
+  photoUrl?: string;
 }
+
+const MIME: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 function read(dir: string, file: DataFile, files: string[], texts: Record<DataFile, string>): unknown {
   const path = join(dir, `${file}.yaml`);
@@ -48,8 +52,16 @@ export function loadCvData(dataDir: string, exampleDir: string): LoadResult {
   const texts = {} as Record<DataFile, string>;
   for (const f of DATA_FILES) values[f] = read(dir, f, files, texts);
   const data = assembleDataset(values, (f) => join(dir, `${f}.yaml`));
+  let photoUrl: string | undefined;
+  if (data.header.photo) {
+    const p = join(dir, data.header.photo);
+    files.push(p);
+    if (!existsSync(p)) throw new CvDataError(`${join(dir, 'header.yaml')}: photo: file is missing: ${p}`);
+    photoUrl = `data:${MIME[extname(p).toLowerCase()]};base64,${readFileSync(p).toString('base64')}`;
+  }
   return {
     data,
+    photoUrl,
     dir,
     usedExample,
     files,

@@ -8,6 +8,13 @@ const date = z.union([z.string().min(1), z.number()]).transform(String);
 
 export const bullet = z.object({ id, text });
 
+/** Plain filename inside data/ (no path parts), image extension only. */
+const photoFile = z
+  .string()
+  .regex(/^[^/\\:]+$/, 'photo must be a plain filename in data/ (no folders, no absolute path)')
+  .refine((s) => s !== '.' && !s.includes('..'), 'photo must not contain ".."')
+  .regex(/\.(jpe?g|png|webp)$/i, 'photo must be .jpg, .jpeg, .png or .webp');
+
 export const header = z.object({
   name: text,
   address: text,
@@ -15,6 +22,7 @@ export const header = z.object({
   phone: text.optional(),
   github: z.string().url(),
   linkedin: z.string().url(),
+  photo: photoFile.optional(),
 });
 
 const bullets = z.array(bullet).default([]);

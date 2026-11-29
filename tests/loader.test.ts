@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { header } from '../src/lib/schema';
 import { DATA_FILES } from '../src/lib/dataset';
 import { openWorkspace } from '../src/lib/parse';
 import { CvDataError, loadCvData } from '../src/lib/loader';
@@ -39,5 +42,46 @@ describe('loadCvData', () => {
 
   it('rejects duplicate ids', () => {
     expect(() => loadCvData(fx('bad-dup'), fx('none'))).toThrow(/duplicate id "skill-tools"/);
+  });
+});
+
+describe('header photo', () => {
+  const mk = (photo?: string, withFile = true) => {
+    const dir = mkdtempSync(join(tmpdir(), 'cv-photo-'));
+    for (const f of DATA_FILES) {
+      let t = readFileSync(resolve(fx('good'), `${f}.yaml`), 'utf8');
+      if (f === 'header' && photo) t += `\nphoto: ${JSON.stringify(photo)}\n`;
+      writeFileSync(join(dir, `${f}.yaml`), t);
+    }
+    if (photo && withFile) writeFileSync(join(dir, photo), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+    return dir;
+  };
+  const base = header.parse(parseYaml(readFileSync(resolve(fx('good'), 'header.yaml'), 'utf8')));
+
+  it('schema accepts plain filenames, any extension case', () => {
+    for (const p of ['photo.jpg', 'me.JPEG', 'a b.png', 'x.WebP'])
+      expect(header.safeParse({ ...base, photo: p }).success, p).toBe(true);
+    expect(header.safeParse(base).success).toBe(true);
+  });
+
+  it('schema rejects paths and bad extensions', () => {
+    for (const p of ['/etc/a.jpg', '../a.jpg', 'sub/a.jpg', 'sub\\a.jpg', 'C:a.jpg', '..jpg.jpg', 'a.gif', 'a.jpg.txt', 'photo'])
+      expect(header.safeParse({ ...base, photo: p }).success, p).toBe(false);
+  });
+
+  it('errors naming the path when the file is missing', () => {
+    const dir = mk('photo.jpg', false);
+    expect(() => loadCvData(dir, fx('none'))).toThrow(/photo: file is missing: .*photo\.jpg/);
+  });
+
+  it('returns a data URL of the original bytes', () => {
+    const dir = mk('photo.png');
+    const r = loadCvData(dir, fx('none'));
+    expect(r.photoUrl).toBe(`data:image/png;base64,${readFileSync(join(dir, 'photo.png')).toString('base64')}`);
+    expect(r.files).toContain(join(dir, 'photo.png'));
+  });
+
+  it('no photo: no photoUrl', () => {
+    expect(loadCvData(fx('good'), fx('none')).photoUrl).toBeUndefined();
   });
 });
