@@ -4,12 +4,23 @@
 @import '@fontsource/eb-garamond/latin-700.css';
 @import '@fontsource/eb-garamond/latin-700-italic.css';
 
+/* Accent: change the indigo here to retheme the whole generator UI. */
+@theme inline {
+  --color-accent-50: var(--color-indigo-50);
+  --color-accent-100: var(--color-indigo-100);
+  --color-accent-400: var(--color-indigo-400);
+  --color-accent-500: var(--color-indigo-500);
+  --color-accent-600: var(--color-indigo-600);
+  --color-accent-700: var(--color-indigo-700);
+}
+
 @theme {
   --font-serif: 'EB Garamond', Garamond, 'Times New Roman', serif;
 }
 
 @media print {
   html, body { background: #fff; }
+  .canvas { background: #fff !important; padding: 0 !important; overflow: visible !important; }
   .no-print { display: none !important; }
   .page { box-shadow: none !important; padding: 0 !important; width: auto !important; min-height: 0 !important; margin: 0 !important; }
   .page-end { display: none !important; }
