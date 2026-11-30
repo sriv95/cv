@@ -1,0 +1,9 @@
+data/
+node_modules
+server/target
+dist
+.git
+*.db
+*.db-wal
+*.db-shm
+verify-out/

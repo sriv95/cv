@@ -24,6 +24,22 @@ async fn main() {
         }
         return;
     }
+    if args.get(1).map(String::as_str) == Some("healthcheck") {
+        // Container healthcheck: FROM scratch has no curl. GET /healthz on the local port.
+        use std::io::{Read, Write};
+        let port = env("CV_ADDR", "0.0.0.0:8095");
+        let port = port.rsplit(':').next().unwrap_or("8095").to_string();
+        let ok = std::net::TcpStream::connect(format!("127.0.0.1:{port}"))
+            .and_then(|mut c| {
+                c.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
+                c.write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")?;
+                let mut r = String::new();
+                c.read_to_string(&mut r)?;
+                Ok(r.starts_with("HTTP/1.0 200") || r.starts_with("HTTP/1.1 200"))
+            })
+            .unwrap_or(false);
+        std::process::exit(if ok { 0 } else { 1 });
+    }
     let seed = PathBuf::from(env("CV_SEED", "/seed"));
     let dist = PathBuf::from(env("CV_DIST", "dist"));
     let addr = env("CV_ADDR", "0.0.0.0:8095");
