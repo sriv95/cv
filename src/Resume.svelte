@@ -140,7 +140,7 @@
           {@const sub = 'stack' in it ? it.stack : 'description' in it ? it.description : undefined}
           {@const subKey = sid === 'projects' ? 'stack' : 'description'}
           <div class="mb-1">
-            <div class="flex justify-between"><span><b use:inlineEdit={f(sid, ip(sid, it.id, 'name'), it.name)}></b>{#if sub} | <i use:inlineEdit={f(sid, ip(sid, it.id, subKey), sub)}></i>{/if}</span>{#if it.date}<i use:inlineEdit={f(sid, ip(sid, it.id, 'date'), it.date)}></i>{/if}</div>
+            <div class="flex justify-between"><span><b use:inlineEdit={f(sid, ip(sid, it.id, 'name'), it.name)}></b>{#if sub}{' | '}<i use:inlineEdit={f(sid, ip(sid, it.id, subKey), sub)}></i>{/if}</span>{#if it.date}<i use:inlineEdit={f(sid, ip(sid, it.id, 'date'), it.date)}></i>{/if}</div>
             {@render list_(sid, it.id, it.bullets)}
           </div>
         {/each}
