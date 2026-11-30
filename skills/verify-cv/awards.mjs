@@ -3,6 +3,7 @@
 // Throwaway: temp DB seeded from a COPY of data.example/ with 3 awards (full, name+date only, name+bullets), free port (never 8095).
 // a award with organizer+bullets: "Name | Organizer" (<i> organizer), <i> date right, <ul> below, same DOM skeleton as a project entry.
 // b no organizer -> no " | "; no bullets -> no <ul>, no extra gap. Checked in preview and in the print PDF text.
+// d Data tab: "+ Add bullet" on an award stored without a bullets key works (no "not a list" alert).
 // c Data tab Awards form edit (name/organizer/date/bullet) saves, GET and reload show it. Projects entry markup unchanged by it.
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -149,6 +150,14 @@ async function main() {
   ok('c PDF shows edits', p2.text.includes('Edited Award') && p2.text.includes('2025') && p2.text.includes('Edited bullet one') && p2.pages === 1);
   const pr2 = (await entries('Projects'))[0];
   ok('projects entry unchanged', pr2.text === prBefore && pr2.skel === pr[0].skel, pr2.text);
+  // d: add a bullet to the award that has no bullets key
+  const d3 = page.locator('details').nth(1); if (!(await d3.evaluate((e) => e.open))) await d3.locator('summary').click();
+  await d3.getByRole('button', { name: '+ Add bullet' }).click(); await sleep(300);
+  const alertTxt = await d3.locator('[role=alert]').allInnerTexts();
+  ok('d add bullet to award without bullets: no error', alertTxt.length === 0, alertTxt.join(' | '));
+  await savedSel(); await sleep(400);
+  const a1 = (await awardsApi())[1];
+  ok('d GET shows the new bullet', a1.id === 'award-plain' && a1.bullets?.length === 1, JSON.stringify(a1));
   ok('no page errors', errors.length === 0, errors.join(' | '));
 }
 

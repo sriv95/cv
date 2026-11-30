@@ -73,8 +73,13 @@ export function createCvStore(initial: FileValues, opts: StoreOptions = {}) {
     if (cur === null || typeof cur !== 'object') throw new Error(`no such path: ${path.join('.')}`);
     return [cur, path[path.length - 1]];
   }
-  function list(root: unknown, path: Path): unknown[] {
+  /** `create`: an absent optional list (key missing; the schema reads it as empty) is added as []. */
+  function list(root: unknown, path: Path, create = false): unknown[] {
     let cur = root as unknown;
+    if (create && path.length) {
+      const [p, k] = parent(root, path);
+      if (!Array.isArray(p) && !(k in p)) p[k] = [];
+    }
     for (const k of path) cur = (cur as Record<string | number, unknown> | undefined)?.[k];
     if (!Array.isArray(cur)) throw new Error(`not a list: ${path.join('.') || '(root)'}`);
     return cur;
@@ -113,7 +118,7 @@ export function createCvStore(initial: FileValues, opts: StoreOptions = {}) {
     /** Insert `value` into the list at `listPath` at `index` (default: end). */
     addEntry(file: DataFile, listPath: Path, value: unknown, index?: number): Mutation {
       return mutate(file, (root) => {
-        const l = list(root, listPath);
+        const l = list(root, listPath, true);
         l.splice(index ?? l.length, 0, value);
         return root;
       });

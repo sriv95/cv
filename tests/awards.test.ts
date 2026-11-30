@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { award } from '../src/lib/schema';
+import { award, type SectionId } from '../src/lib/schema';
+import { SECTION_DEFS } from '../src/lib/form/sections';
+import { createCvStore } from '../src/lib/store';
+import { goodFiles } from './files';
 
 describe('award schema', () => {
   it('parses name only (organizer, date, bullets optional)', () => {
@@ -14,5 +17,23 @@ describe('award schema', () => {
   });
   it('loads legacy { text } as name', () => {
     expect(award.parse({ id: 'a1', text: 'Old', date: '2020' })).toEqual({ id: 'a1', name: 'Old', date: '2020', bullets: [] });
+  });
+});
+
+describe('adding a bullet to an entry stored without a bullets key', () => {
+  const sections = Object.entries(SECTION_DEFS).filter(([, d]) => d.bullets).map(([id]) => id as SectionId);
+  it.each(sections)('%s: addEntry creates the missing list', (id) => {
+    const files = goodFiles() as Record<string, any>;
+    files.presets = { presets: [] }; // presets may name the bullets we drop
+    delete files[id].items[0].bullets;
+    const store = createCvStore(files as never);
+    const r = store.addEntry(id, ['items', 0, 'bullets'], { id: 'new-b', text: 'New bullet' });
+    expect(r).toEqual({ ok: true });
+    expect((store.files as Record<string, any>)[id].items[0].bullets).toEqual([{ id: 'new-b', text: 'New bullet' }]);
+  });
+  it('still rejects a missing parent or a non-list', () => {
+    const store = createCvStore(goodFiles());
+    expect(store.addEntry('awards', ['items', 99, 'bullets'], {}).ok).toBe(false);
+    expect(store.addEntry('awards', ['items', 0, 'name'], {}).ok).toBe(false);
   });
 });
