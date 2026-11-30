@@ -153,7 +153,9 @@ pub fn app(conn: Connection, dist: Option<PathBuf>) -> Router {
     if let Some(d) = dist {
         r = r.fallback_service(ServeDir::new(&d).fallback(ServeFile::new(d.join("index.html"))));
     }
-    r
+    // Same app under /cv too: the UI is built with base /cv/, so direct access (no proxy
+    // stripping the prefix) must work. Root stays the app itself because Caddy strips /cv.
+    Router::new().nest("/cv", r.clone()).merge(r)
 }
 
 fn lock(db: &Db) -> std::sync::MutexGuard<'_, Connection> {

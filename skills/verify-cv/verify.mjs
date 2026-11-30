@@ -35,8 +35,8 @@ console.log('build...');
 const b = spawnSync('npm', ['run', 'build'], { cwd: root, encoding: 'utf8' });
 if (b.status !== 0) { console.log(b.stdout + b.stderr); process.exit(2); }
 const port = 4300 + Math.floor(Math.random() * 500);
-const srv = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'pipe', detached: true });
-const base = `http://localhost:${port}/`;
+const srv = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'pipe', detached: true, env: { ...process.env, CV_SERVER: 'http://127.0.0.1:1' } });
+const base = `http://localhost:${port}/cv/`;
 const killSrv = () => { try { process.kill(-srv.pid); } catch {} };
 process.on('exit', killSrv);
 for (let i = 0; i < 60; i++) { try { if ((await fetch(base)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 500)); }
@@ -90,7 +90,7 @@ try {
   check('b selectable text (name + project)', norm(a4.text).includes(name) && proj !== '' && norm(a4.text).includes(proj), `name="${name}" project="${proj}"`);
   check('c no panel text in PDF', !/Export PDF|Preset|One-page fit|Paper/.test(a4.text));
   check('d1 A4 is 595x842', a4.size[0] === 595 && a4.size[1] === 842, a4.size.join('x'));
-  await page.getByLabel('Paper').selectOption({ label: await page.locator('select').nth(1).locator('option').nth(1).innerText() });
+  await page.getByLabel('Paper').selectOption({ label: await page.getByLabel('Paper').locator('option').nth(1).innerText() });
   const lt = await pdf('default-letter.pdf');
   check('d2 Letter is 612x792', lt.size[0] === 612 && lt.size[1] === 792, lt.size.join('x'));
   check('g1 EB Garamond embedded', a4.embedded && a4.fonts.some((f) => /Garamond/i.test(f)), a4.fonts.join(','));
@@ -178,7 +178,7 @@ try {
   await setEditor(edited);
   await open();
   const store = await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)]);
-  check('i4 reload shows build-time data, nothing persisted', (await cell(firstProj)) && !(await cell('Edited Name ZQ')) && store[0].length === 0 && store[1].length === 0, JSON.stringify(store));
+  check('i4 reload shows build-time data, nothing persisted (only cv.version id allowed)', (await cell(firstProj)) && !(await cell('Edited Name ZQ')) && store[0].filter((k) => k !== 'cv.version').length === 0 && store[1].length === 0, JSON.stringify(store));
 
   // reorder: add a second bullet to the first project via the editor, then move things
   await dataTab(); await sub('projects').click();

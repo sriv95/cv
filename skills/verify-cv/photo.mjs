@@ -46,12 +46,12 @@ const build = (name, dataDir) => {
   sh('npx', ['vite', 'build', '--outDir', dist, '--emptyOutDir'], { cwd: root, env: { ...process.env, ...(dataDir ? { CV_DATA_DIR: dataDir } : {}) } });
   return dist;
 };
-async function serve(dist, cwd = root) {
+async function serve(dist, cwd = root, prefix = "/cv/") {
   const port = 4300 + Math.floor(Math.random() * 500);
-  const srv = spawn('npx', ['vite', 'preview', '--outDir', dist, '--port', String(port), '--strictPort', '--bypass-lock'], { cwd, stdio: 'pipe', detached: true });
+  const srv = spawn('npx', ['vite', 'preview', '--outDir', dist, '--port', String(port), '--strictPort', '--bypass-lock'], { cwd, stdio: 'pipe', detached: true, env: { ...process.env, CV_SERVER: 'http://127.0.0.1:1' } });
   servers.push(srv);
   let log = ''; srv.stdout.on('data', (d) => (log += d)); srv.stderr.on('data', (d) => (log += d));
-  const base = `http://localhost:${port}/`;
+  const base = `http://localhost:${port}${prefix}`;
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 500)); }
   try { if (!(await fetch(base)).ok) throw 0; } catch { console.log(`preview failed (${dist}):\n${log}`); process.exit(2); }
   return base;
@@ -64,7 +64,7 @@ sh('sh', ['-c', `git -C "${root}" archive ${BASE_COMMIT} | tar -x -C "${oldDir}"
 symlinkSync(path.join(root, 'node_modules'), path.join(oldDir, 'node_modules'));
 cpSync(realData, path.join(oldDir, 'data'), { recursive: true });
 sh('npx', ['vite', 'build'], { cwd: oldDir });
-sites.old = await serve(path.join(oldDir, 'dist'), oldDir);
+sites.old = await serve(path.join(oldDir, "dist"), oldDir, "/");
 
 const mm = (v) => (v / 25.4) * 96;
 async function openSite(base, q = '') {

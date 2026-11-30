@@ -29,6 +29,8 @@ Run with compose (project name `cv`, port on `127.0.0.1:8095` only, DB in the na
 docker compose -f deploy/compose.yaml up -d
 ```
 
+The app answers at `http://127.0.0.1:8095/cv/` directly, and at `/` for a proxy that strips the `/cv` prefix.
+
 Seed: set `CV_SEED_DIR` to use another seed folder (default `../data`, relative to `deploy/`). On the first start with an empty DB, the server imports `/seed` (your `data/`) as version `main`. It never re-imports after that, so later edits to `data/` do not reach the DB.
 
 Backup: the Export button gives a zip per version. For the whole DB, run an online SQLite backup into the volume and copy it out:

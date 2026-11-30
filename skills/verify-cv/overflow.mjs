@@ -28,9 +28,9 @@ const build = (name, dataDir) => {
 };
 async function serve(dist) {
   const port = 4300 + Math.floor(Math.random() * 500);
-  const srv = spawn('npx', ['vite', 'preview', '--outDir', dist, '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'pipe', detached: true });
+  const srv = spawn('npx', ['vite', 'preview', '--outDir', dist, '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'pipe', detached: true, env: { ...process.env, CV_SERVER: 'http://127.0.0.1:1' } });
   servers.push(srv);
-  const base = `http://localhost:${port}/`;
+  const base = `http://localhost:${port}/cv/`;
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base)).ok) return base; } catch {} await new Promise((r) => setTimeout(r, 500)); }
   console.log('preview failed ' + dist); process.exit(2);
 }

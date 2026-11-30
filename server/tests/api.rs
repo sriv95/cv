@@ -181,3 +181,45 @@ async fn backup_and_static() {
     assert_eq!((s, b.as_slice()), (StatusCode::OK, &b"<html>cv</html>"[..]));
     assert_eq!(call(&app, "GET", "/healthz", vec![], "x").await.0, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn serves_under_cv_prefix_and_stripped() {
+    let d = tmp("prefix");
+    let dist = d.join("dist");
+    std::fs::create_dir_all(dist.join("assets")).unwrap();
+    std::fs::write(dist.join("index.html"), "<html>cv</html>").unwrap();
+    std::fs::write(dist.join("assets/app.js"), "console.log(1)").unwrap();
+    let c = cv_server::open_db(&d.join("cv.db")).unwrap();
+    assert!(cv_server::seed_if_empty(&c, &example()).unwrap());
+    let app = cv_server::app(c, Some(dist));
+    let get = |uri: &'static str| {
+        let app = app.clone();
+        async move {
+            let r = Request::builder().uri(uri).body(Body::empty()).unwrap();
+            let res = app.oneshot(r).await.unwrap();
+            let s = res.status();
+            let ct = res.headers().get("content-type").map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
+            (s, ct, res.into_body().collect().await.unwrap().to_bytes().to_vec())
+        }
+    };
+    for p in ["/cv/healthz", "/healthz"] {
+        assert_eq!(get(p).await.0, StatusCode::OK, "{p}");
+    }
+    for p in ["/cv/api/versions", "/api/versions"] {
+        let (s, ct, b) = get(p).await;
+        assert_eq!(s, StatusCode::OK, "{p}");
+        assert!(ct.starts_with("application/json"), "{p} {ct}");
+        assert_eq!(serde_json::from_slice::<Value>(&b).unwrap().as_array().unwrap().len(), 1);
+    }
+    for p in ["/cv/assets/app.js", "/assets/app.js"] {
+        let (s, ct, b) = get(p).await;
+        assert_eq!(s, StatusCode::OK, "{p}");
+        assert!(ct.contains("javascript"), "{p} {ct}");
+        assert_eq!(b, b"console.log(1)");
+    }
+    for p in ["/cv/", "/cv", "/", "/cv/some/route"] {
+        let (s, ct, b) = get(p).await;
+        assert_eq!((s, b.as_slice()), (StatusCode::OK, &b"<html>cv</html>"[..]), "{p}");
+        assert!(ct.starts_with("text/html"), "{p} {ct}");
+    }
+}
