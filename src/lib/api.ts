@@ -4,7 +4,8 @@ import { DATA_FILES, type DataFile } from './dataset';
 
 export interface VersionInfo { id: number; name: string; updated_at: string }
 export interface VersionData {
-  files: Record<DataFile, string>;
+  /** Parsed JSON value of each data file. */
+  files: Record<DataFile, unknown>;
   layout: Record<string, unknown>;
   hasPhoto: boolean;
 }
@@ -42,13 +43,13 @@ export function createApi(f: Fetch = (...a) => fetch(...a)) {
     list: async () => json<VersionInfo[]>(await call(f, root)),
     get: async (id: number) => {
       const v = await json<VersionData>(await call(f, `${root}/${id}`));
-      if (!v.files || !DATA_FILES.every((n) => typeof v.files[n] === 'string')) throw new ApiError('version is missing files');
+      if (!v.files || !DATA_FILES.every((n) => v.files[n] !== undefined && v.files[n] !== null)) throw new ApiError('version is missing files');
       return v;
     },
     create: async (name: string, from: number) => json<{ id: number; name: string }>(await send('POST', root, JSON.stringify({ name, from }))),
     rename: async (id: number, name: string) => void (await send('PATCH', `${root}/${id}`, JSON.stringify({ name }))),
     remove: async (id: number) => void (await send('DELETE', `${root}/${id}`)),
-    putFile: async (id: number, name: DataFile, text: string) => void (await send('PUT', `${root}/${id}/files/${name}`, text, 'text/plain')),
+    putFile: async (id: number, name: DataFile, value: unknown) => void (await send('PUT', `${root}/${id}/files/${name}`, JSON.stringify(value))),
     putLayout: async (id: number, layout: unknown) => void (await send('PUT', `${root}/${id}/layout`, JSON.stringify(layout))),
     putPhoto: async (id: number, file: Blob) => void (await send('PUT', `${root}/${id}/photo`, file, file.type || 'application/octet-stream')),
     photoUrl: (id: number, v = Date.now()) => `${root}/${id}/photo?v=${v}`,

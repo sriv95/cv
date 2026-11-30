@@ -1,6 +1,3 @@
-import { applyEdit, type EditResult, type Workspace } from './parse';
-import type { DataFile } from './dataset';
-
 export type SaveStatus = { state: 'idle' | 'saving' | 'saved' } | { state: 'failed'; message: string };
 
 /** Debounced saver, one pending job per key (last write wins). After `dispose`, jobs run at once. */
@@ -46,13 +43,3 @@ export function createAutosave(onStatus: (s: SaveStatus) => void, delay = 800) {
   };
 }
 export type Autosave = ReturnType<typeof createAutosave>;
-
-/**
- * Apply an edit and, only when it parses and validates, queue it for saving.
- * Invalid text is never saved: the stored version keeps its last valid text.
- */
-export function editAndSave(ws: Workspace, file: DataFile, text: string, save: (f: DataFile, t: string) => void): EditResult {
-  const r = applyEdit(ws, file, text);
-  if (r.ok) save(file, text);
-  return r;
-}

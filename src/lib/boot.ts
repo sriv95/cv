@@ -7,7 +7,7 @@ import type { CvData } from './schema';
 export interface Init {
   versionId: number | null;
   versions: VersionInfo[];
-  texts: Record<DataFile, string>;
+  files: Record<DataFile, unknown>;
   data: CvData;
   layout: Partial<Layout>;
   photoUrl: string | undefined;

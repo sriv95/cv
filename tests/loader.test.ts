@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { header } from '../src/lib/schema';
 import { DATA_FILES } from '../src/lib/dataset';
-import { openWorkspace } from '../src/lib/parse';
+import { openFiles } from '../src/lib/parse';
 import { CvDataError, loadCvData } from '../src/lib/loader';
 
 const fx = (n: string) => resolve(__dirname, 'fixtures', n);
@@ -21,7 +21,9 @@ describe('loadCvData', () => {
   it('exposes raw texts equal to the files read, and they reopen to the same data', () => {
     const r = loadCvData(fx('good'), fx('none'));
     for (const f of DATA_FILES) expect(r.texts[f]).toBe(readFileSync(resolve(fx('good'), `${f}.yaml`), 'utf8'));
-    expect(openWorkspace(r.texts).data).toEqual(r.data);
+    const o = openFiles(r.values);
+    expect(o.ok && o.data).toEqual(r.data);
+    expect(JSON.parse(JSON.stringify(r.values))).toEqual(r.values);
   });
 
   it('fails on bad data naming file and path', () => {

@@ -41,8 +41,16 @@ async fn seed_imports_once_and_serves_files() {
     let id = v[0]["id"].as_i64().unwrap();
     let (_, v) = js(&app, "GET", &format!("/api/versions/{id}"), json!(null)).await;
     assert_eq!(v["files"].as_object().unwrap().len(), 7);
-    let want = std::fs::read_to_string(example().join("header.yaml")).unwrap();
-    assert_eq!(v["files"]["header"], want.as_str());
+    // seed converts YAML to JSON: files come back as JSON values, equal to the parsed YAML
+    let want: Value = serde_json::to_value(
+        serde_saphyr::from_str::<Value>(&std::fs::read_to_string(example().join("header.yaml")).unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert!(v["files"]["header"].is_object());
+    assert_eq!(v["files"]["header"], want);
+    let c0 = cv_server::open_db(&d.join("cv.db")).unwrap();
+    let raw: Vec<String> = c0.prepare("SELECT text FROM files").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+    assert!(raw.iter().all(|t| serde_json::from_str::<Value>(t).is_ok()));
     assert_eq!(v["layout"], json!({}));
     // second seed is a no-op
     let c = cv_server::open_db(&d.join("cv.db")).unwrap();
@@ -76,11 +84,11 @@ async fn round_trip_create_copy_save_rename_delete() {
     assert_eq!(js(&app, "POST", "/api/versions", json!({"name": "  ", "from": 1})).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(js(&app, "POST", "/api/versions", json!({"name": "x", "from": 99})).await.0, StatusCode::NOT_FOUND);
     // save a file in copy only
-    let (s, _) = call(&app, "PUT", &format!("/api/versions/{id2}/files/skills"), b"- changed\n".to_vec(), "text/plain").await;
+    let (s, _) = call(&app, "PUT", &format!("/api/versions/{id2}/files/skills"), b"{\"items\":[],\"x\":1}".to_vec(), "application/json").await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     let (_, a) = js(&app, "GET", "/api/versions/1", json!(null)).await;
     let (_, b) = js(&app, "GET", &format!("/api/versions/{id2}"), json!(null)).await;
-    assert_eq!(b["files"]["skills"], "- changed\n");
+    assert_eq!(b["files"]["skills"], json!({"items": [], "x": 1}));
     assert_ne!(a["files"]["skills"], b["files"]["skills"]);
     // layout
     let l = json!({"preset": "x", "order": ["a", "b"], "photo": {"on": true}});
@@ -113,14 +121,22 @@ async fn round_trip_create_copy_save_rename_delete() {
 async fn validation_rules() {
     let (app, _d) = seeded("val");
     let put = |p: &str| format!("/api/versions/1/{p}");
-    let (s, _) = call(&app, "PUT", &put("files/nope"), b"x".to_vec(), "text/plain").await;
+    let (s, _) = call(&app, "PUT", &put("files/nope"), b"{}".to_vec(), "application/json").await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _) = call(&app, "PUT", &put("files/header"), vec![b'a'; 1024 * 1024 + 1], "text/plain").await;
+    let (s, _) = call(&app, "PUT", &put("files/header"), vec![b'a'; 1024 * 1024 + 1], "application/json").await;
     assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE);
-    let (s, _) = call(&app, "PUT", &put("files/header"), vec![0xff, 0xfe], "text/plain").await;
+    let (s, _) = call(&app, "PUT", &put("files/header"), vec![0xff, 0xfe], "application/json").await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _) = call(&app, "PUT", "/api/versions/9/files/header", b"x".to_vec(), "text/plain").await;
+    let (s, _) = call(&app, "PUT", "/api/versions/9/files/header", b"{}".to_vec(), "application/json").await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+    // invalid JSON (e.g. YAML) and wrong content type are rejected, stored text unchanged
+    let (_, before) = js(&app, "GET", "/api/versions/1", json!(null)).await;
+    let (s, _) = call(&app, "PUT", &put("files/header"), b"name: A\n".to_vec(), "application/json").await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = call(&app, "PUT", &put("files/header"), b"{}".to_vec(), "text/plain").await;
+    assert_eq!(s, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let (_, after) = js(&app, "GET", "/api/versions/1", json!(null)).await;
+    assert_eq!(before, after);
     let (s, _) = call(&app, "PUT", &put("layout"), b"not json".to_vec(), "application/json").await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let (s, _) = call(&app, "PUT", &put("layout"), b"[1]".to_vec(), "application/json").await;
@@ -149,13 +165,13 @@ async fn photo_and_export() {
     let id2 = c["id"].as_i64().unwrap();
     let (s, b) = call(&app, "GET", &format!("/api/versions/{id2}/photo"), vec![], "x").await;
     assert_eq!((s, b.as_slice()), (StatusCode::OK, PNG));
-    // export zip: 7 yaml + photo
+    // export zip: 7 json + photo
     let (s, z) = call(&app, "GET", "/api/versions/1/export", vec![], "x").await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(&z[0..2], b"PK");
     let text = String::from_utf8_lossy(&z);
     for n in cv_server::FILE_NAMES {
-        assert!(text.contains(&format!("{n}.yaml")), "missing {n}.yaml");
+        assert!(text.contains(&format!("{n}.json")), "missing {n}.json");
     }
     assert!(text.contains("photo.png"));
     // delete photo
@@ -222,4 +238,62 @@ async fn serves_under_cv_prefix_and_stripped() {
         assert_eq!((s, b.as_slice()), (StatusCode::OK, &b"<html>cv</html>"[..]), "{p}");
         assert!(ct.starts_with("text/html"), "{p} {ct}");
     }
+}
+
+const YAML_ROW: &str = "name: Alex\nitems:\n  - id: a\n    text: \"hi: there\"\n  - id: b\n";
+
+#[tokio::test]
+async fn migration_converts_yaml_rows_once_and_is_idempotent() {
+    let d = tmp("mig");
+    let path = d.join("cv.db");
+    {
+        // an old DB: schema, user_version 0, one YAML row and one already-JSON row
+        let c = rusqlite::Connection::open(&path).unwrap();
+        c.execute_batch(
+            "CREATE TABLE versions(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+               created_at TEXT NOT NULL DEFAULT 'x', updated_at TEXT NOT NULL DEFAULT 'x');
+             CREATE TABLE files(version_id INTEGER NOT NULL REFERENCES versions(id) ON DELETE CASCADE,
+               name TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY(version_id, name));
+             INSERT INTO versions(name) VALUES('main');",
+        )
+        .unwrap();
+        c.execute("INSERT INTO files VALUES(1,'header',?1)", [YAML_ROW]).unwrap();
+        c.execute("INSERT INTO files VALUES(1,'skills',?1)", [r#"{"items":[]}"#]).unwrap();
+    }
+    let want = json!({"name": "Alex", "items": [{"id": "a", "text": "hi: there"}, {"id": "b"}]});
+    let c = cv_server::open_db(&path).unwrap();
+    let t: String = c.query_row("SELECT text FROM files WHERE name='header'", [], |r| r.get(0)).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&t).unwrap(), want);
+    let k: String = c.query_row("SELECT text FROM files WHERE name='skills'", [], |r| r.get(0)).unwrap();
+    assert_eq!(k, r#"{"items":[]}"#);
+    let uv: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    assert_eq!(uv, 1);
+    drop(c);
+    // second open: nothing changes (byte-identical rows)
+    let c = cv_server::open_db(&path).unwrap();
+    let t2: String = c.query_row("SELECT text FROM files WHERE name='header'", [], |r| r.get(0)).unwrap();
+    assert_eq!(t, t2);
+    // a later bad row is left alone: the migration does not run again
+    c.execute("UPDATE files SET text='a: [' WHERE name='skills'", []).unwrap();
+    drop(c);
+    assert!(cv_server::open_db(&path).is_ok());
+}
+
+#[tokio::test]
+async fn migration_failure_rolls_back_everything() {
+    let d = tmp("migfail");
+    let path = d.join("cv.db");
+    {
+        let c = cv_server::open_db(&path).unwrap();
+        c.execute("PRAGMA user_version = 0", []).ok();
+        c.execute_batch("PRAGMA user_version = 0; INSERT INTO versions(name) VALUES('main');").unwrap();
+        c.execute("INSERT INTO files VALUES(1,'header',?1)", [YAML_ROW]).unwrap();
+        c.execute("INSERT INTO files VALUES(1,'skills',?1)", ["a: [unclosed"]).unwrap();
+    }
+    assert!(cv_server::open_db(&path).is_err());
+    let c = rusqlite::Connection::open(&path).unwrap();
+    let t: String = c.query_row("SELECT text FROM files WHERE name='header'", [], |r| r.get(0)).unwrap();
+    assert_eq!(t, YAML_ROW);
+    let uv: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    assert_eq!(uv, 0);
 }

@@ -1,54 +1,63 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { DATA_FILES, type DataFile } from '../src/lib/dataset';
+import type { DataFile } from '../src/lib/dataset';
+import { goodFiles } from './files';
 import { createApi } from '../src/lib/api';
-import { createAutosave, editAndSave, type SaveStatus } from '../src/lib/autosave';
+import { createAutosave, type SaveStatus } from '../src/lib/autosave';
 import { mergeContacts, readLayout, restoreContacts } from '../src/lib/layout';
-import { openWorkspace } from '../src/lib/parse';
+import { openFiles } from '../src/lib/parse';
+import { createCvStore } from '../src/lib/store';
 import { initialContacts } from '../src/lib/selection';
 
-const texts = Object.fromEntries(DATA_FILES.map((f) => [f, readFileSync(resolve(__dirname, 'fixtures/good', `${f}.yaml`), 'utf8')])) as Record<DataFile, string>;
 
 describe('valid-only autosave', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
   function setup() {
-    const put = vi.fn(async (_f: DataFile, _t: string) => {});
-    const statuses: SaveStatus[] = [];
-    const saver = createAutosave((s) => statuses.push(s), 800);
-    const save = (f: DataFile, t: string) => saver.queue(`file:${f}`, () => put(f, t));
-    return { put, statuses, saver, save, ws: openWorkspace(texts).ws };
+    const put = vi.fn(async (_f: DataFile, _v: unknown) => {});
+    const store = createCvStore(goodFiles(), { put, delay: 800 });
+    return { put, store };
   }
 
-  it('saves a valid edit once, 800 ms after the last keystroke', async () => {
-    const { put, ws, save, statuses } = setup();
-    editAndSave(ws, 'header', texts.header.replace('Alex Example', 'Sam A'), save);
-    const last = texts.header.replace('Alex Example', 'Sam B');
-    editAndSave(ws, 'header', last, save);
+  it('saves a valid edit once, 800 ms after the last change', async () => {
+    const { put, store } = setup();
+    expect(store.updateAt('header', ['name'], 'Sam A').ok).toBe(true);
+    expect(store.updateAt('header', ['name'], 'Sam B').ok).toBe(true);
+    expect(store.status).toEqual({ state: 'saving' });
     await vi.advanceTimersByTimeAsync(799);
     expect(put).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(2);
     expect(put).toHaveBeenCalledTimes(1);
-    expect(put).toHaveBeenCalledWith('header', last);
-    expect(statuses.at(-1)).toEqual({ state: 'saved' });
+    expect(put.mock.calls[0][0]).toBe('header');
+    expect((put.mock.calls[0][1] as { name: string }).name).toBe('Sam B');
+    expect(store.status).toEqual({ state: 'saved' });
   });
 
-  it('never saves invalid YAML or a schema violation', async () => {
-    const { put, ws, save } = setup();
-    expect(editAndSave(ws, 'header', 'name: [unclosed', save).ok).toBe(false);
-    expect(editAndSave(ws, 'header', 'name: 5\n', save).ok).toBe(false);
+  it('never saves a schema violation and keeps the last valid data', async () => {
+    const { put, store } = setup();
+    const r = store.updateAt('header', ['email'], 'not-an-email');
+    expect(r.ok).toBe(false);
+    expect(store.updateAt('header', ['nope'], 1).ok).toBe(false);
+    expect(store.data.header.email).not.toBe('not-an-email');
     await vi.advanceTimersByTimeAsync(5000);
     expect(put).not.toHaveBeenCalled();
   });
 
-  it('a valid edit after an invalid one saves only the valid text', async () => {
-    const { put, ws, save } = setup();
-    editAndSave(ws, 'skills', 'broken: [', save);
-    editAndSave(ws, 'skills', texts.skills, save);
+  it('a valid edit after an invalid one saves only the valid value', async () => {
+    const { put, store } = setup();
+    store.updateAt('header', ['email'], 'bad');
+    store.updateAt('header', ['name'], 'Ok Name');
     await vi.advanceTimersByTimeAsync(900);
-    expect(put.mock.calls).toEqual([['skills', texts.skills]]);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect((put.mock.calls[0][1] as { name: string }).name).toBe('Ok Name');
+  });
+
+  it('reports a failed save', async () => {
+    const put = vi.fn(async () => { throw new Error('boom'); });
+    const store = createCvStore(goodFiles(), { put, delay: 10 });
+    store.updateAt('header', ['name'], 'X');
+    await vi.advanceTimersByTimeAsync(20);
+    expect(store.status).toEqual({ state: 'failed', message: 'boom' });
   });
 
   it('reports a failed save', async () => {
@@ -60,7 +69,8 @@ describe('valid-only autosave', () => {
   });
 
   it('flush runs pending jobs now; dispose makes later jobs immediate', async () => {
-    const { put, saver } = setup();
+    const put = vi.fn(async (_f: string, _t: string) => {});
+    const saver = createAutosave(() => {}, 800);
     saver.queue('a', () => put('header', 'x'));
     await saver.flush();
     expect(put).toHaveBeenCalledTimes(1);
@@ -94,7 +104,7 @@ describe('layout', () => {
     expect(readLayout({ paper: 'a5', photoOn: true, selected: [1], contacts: 'x' })).toEqual({ photoOn: true });
     expect(readLayout(null)).toEqual({});
   });
-  const fresh = initialContacts(openWorkspace(texts).data.header);
+  const fresh = initialContacts((openFiles(goodFiles()) as { data: import('../src/lib/schema').CvData }).data.header);
   it('restoreContacts applies saved order, text and on/off', () => {
     const saved = [{ key: 'email' as const, text: 'me@x', on: false }, { key: 'nope' as never, text: '', on: true }];
     const r = restoreContacts(saved, fresh);

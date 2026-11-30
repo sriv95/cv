@@ -1,7 +1,7 @@
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, Path, State},
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, put},
     Json, Router,
@@ -55,15 +55,51 @@ CREATE TABLE IF NOT EXISTS photos(
   mime TEXT NOT NULL, bytes BLOB NOT NULL);
 ";
 
-pub fn open_db(path: &FsPath) -> rusqlite::Result<Connection> {
+/// Parses one YAML document into a JSON value (YAML mapping order is kept).
+fn yaml_to_json(text: &str) -> Result<Value, String> {
+    serde_saphyr::from_str::<Value>(text).map_err(|e| e.to_string())
+}
+
+/// user_version 1: files.text holds JSON. Converts every row that is not valid JSON from YAML,
+/// all in one transaction, then sets user_version. Runs once; a rerun finds nothing to convert.
+fn migrate_to_json(c: &Connection) -> Result<(), String> {
+    let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    if v >= 1 {
+        return Ok(());
+    }
+    let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+    let rows: Vec<(i64, String, String)> = {
+        let mut s = tx.prepare("SELECT version_id,name,text FROM files").map_err(|e| e.to_string())?;
+        let r = s
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|e: rusqlite::Error| e.to_string())?;
+        r
+    };
+    for (id, name, text) in rows {
+        if serde_json::from_str::<Value>(&text).is_ok() {
+            continue;
+        }
+        let j = yaml_to_json(&text).map_err(|e| format!("migrate version {id} file {name}: {e}"))?;
+        tx.execute("UPDATE files SET text=?1 WHERE version_id=?2 AND name=?3", params![j.to_string(), id, name])
+            .map_err(|e| e.to_string())?;
+    }
+    tx.execute_batch("PRAGMA user_version = 1").map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+pub fn open_db(path: &FsPath) -> Result<Connection, String> {
     if let Some(p) = path.parent() {
         let _ = std::fs::create_dir_all(p);
     }
-    let c = Connection::open(path)?;
-    c.pragma_update(None, "journal_mode", "WAL")?;
-    c.pragma_update(None, "foreign_keys", "ON")?;
-    c.pragma_update(None, "synchronous", "NORMAL")?;
-    c.execute_batch(SCHEMA)?;
+    let e = |e: rusqlite::Error| e.to_string();
+    let c = Connection::open(path).map_err(e)?;
+    c.pragma_update(None, "journal_mode", "WAL").map_err(e)?;
+    c.pragma_update(None, "foreign_keys", "ON").map_err(e)?;
+    c.pragma_update(None, "synchronous", "NORMAL").map_err(e)?;
+    c.execute_batch(SCHEMA).map_err(e)?;
+    migrate_to_json(&c)?;
     Ok(c)
 }
 
@@ -71,7 +107,7 @@ pub fn backup(db: &FsPath, out: &FsPath) -> Result<(), String> {
     if out.exists() {
         return Err(format!("{} already exists", out.display()));
     }
-    let c = open_db(db).map_err(|e| e.to_string())?;
+    let c = open_db(db)?;
     c.execute("VACUUM INTO ?1", [out.to_string_lossy().as_ref()]).map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -99,7 +135,8 @@ pub fn seed_if_empty(c: &Connection, seed: &FsPath) -> Result<bool, String> {
     let mut texts = vec![];
     for f in FILE_NAMES {
         if let Ok(t) = std::fs::read_to_string(seed.join(format!("{f}.yaml"))) {
-            texts.push((f, t));
+            let j = yaml_to_json(&t).map_err(|e| format!("{f}.yaml: {e}"))?;
+            texts.push((f, j));
         }
     }
     if texts.is_empty() {
@@ -109,17 +146,13 @@ pub fn seed_if_empty(c: &Connection, seed: &FsPath) -> Result<bool, String> {
     tx.execute("INSERT INTO versions(name) VALUES('main')", []).map_err(|e| e.to_string())?;
     let id = tx.last_insert_rowid();
     for (f, t) in &texts {
-        tx.execute("INSERT INTO files(version_id,name,text) VALUES(?1,?2,?3)", params![id, f, t])
+        tx.execute("INSERT INTO files(version_id,name,text) VALUES(?1,?2,?3)", params![id, f, t.to_string()])
             .map_err(|e| e.to_string())?;
     }
     let photo_name = texts
         .iter()
         .find(|(f, _)| *f == "header")
-        .and_then(|(_, t)| {
-            t.lines().find_map(|l| {
-                l.strip_prefix("photo:").map(|v| v.trim().trim_matches(|c| c == '"' || c == '\'').to_string())
-            })
-        })
+        .and_then(|(_, h)| h.get("photo").and_then(Value::as_str).map(|v| v.trim().to_string()))
         .filter(|n| !n.is_empty() && !n.contains('/') && !n.contains('\\') && mime_for(n).is_some());
     if let Some(pn) = photo_name {
         if let Ok(b) = std::fs::read(seed.join(&pn)) {
@@ -249,17 +282,27 @@ async fn delete(State(db): State<Db>, Path(id): Path<i64>) -> R<StatusCode> {
 async fn get_version(State(db): State<Db>, Path(id): Path<i64>) -> R<Json<Value>> {
     let c = lock(&db);
     exists(&c, id)?;
-    let mut s = c.prepare("SELECT name,text FROM files WHERE version_id=?1")?;
-    let files: serde_json::Map<String, Value> = s
-        .query_map([id], |r| Ok((r.get::<_, String>(0)?, Value::String(r.get::<_, String>(1)?))))?
-        .collect::<Result<_, _>>()?;
+    let mut s = c.prepare("SELECT name,text FROM files WHERE version_id=?1 ORDER BY name")?;
+    let rows: Vec<(String, String)> = s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+    let mut files = serde_json::Map::new();
+    for (n, t) in rows {
+        let v: Value = serde_json::from_str(&t).map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "stored file is not JSON"))?;
+        files.insert(n, v);
+    }
     let layout: Option<String> = c.query_row("SELECT json FROM layout WHERE version_id=?1", [id], |r| r.get(0)).optional()?;
     let layout: Value = layout.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({}));
     let has: i64 = c.query_row("SELECT count(*) FROM photos WHERE version_id=?1", [id], |r| r.get(0))?;
     Ok(Json(json!({"files": files, "layout": layout, "hasPhoto": has > 0})))
 }
 
-async fn put_file(State(db): State<Db>, Path((id, name)): Path<(i64, String)>, body: Bytes) -> R<StatusCode> {
+async fn put_file(State(db): State<Db>, Path((id, name)): Path<(i64, String)>, headers: HeaderMap, body: Bytes) -> R<StatusCode> {
+    let json_ct = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.trim().to_ascii_lowercase().starts_with("application/json"));
+    if !json_ct {
+        return Err(err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "content type must be application/json"));
+    }
     if !FILE_NAMES.contains(&name.as_str()) {
         return Err(err(StatusCode::BAD_REQUEST, "unknown file name"));
     }
@@ -267,6 +310,7 @@ async fn put_file(State(db): State<Db>, Path((id, name)): Path<(i64, String)>, b
         return Err(err(StatusCode::PAYLOAD_TOO_LARGE, "file larger than 1 MB"));
     }
     let text = String::from_utf8(body.to_vec()).map_err(|_| err(StatusCode::BAD_REQUEST, "body must be UTF-8 text"))?;
+    serde_json::from_str::<Value>(&text).map_err(|_| err(StatusCode::BAD_REQUEST, "body must be JSON"))?;
     let c = lock(&db);
     exists(&c, id)?;
     c.execute(
@@ -350,7 +394,7 @@ async fn export(State(db): State<Db>, Path(id): Path<i64>) -> R<Response> {
     let mut s = c.prepare("SELECT name,text FROM files WHERE version_id=?1 ORDER BY name")?;
     let rows: Vec<(String, String)> = s.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     for (n, t) in rows {
-        z.start_file(format!("{n}.yaml"), o).map_err(zerr)?;
+        z.start_file(format!("{n}.json"), o).map_err(zerr)?;
         z.write_all(t.as_bytes()).map_err(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "zip failed"))?;
     }
     if let Some((m, b)) = photo_row(&c, id)? {

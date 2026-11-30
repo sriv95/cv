@@ -1,16 +1,16 @@
 <script lang="ts">
-  import offlineData, { texts as offlineTexts, photoUrl as offlinePhoto } from 'virtual:cv-data';
+  import offlineData, { files as offlineFiles, photoUrl as offlinePhoto } from 'virtual:cv-data';
   import App from './App.svelte';
   import { createApi } from './lib/api';
   import type { Actions, Init } from './lib/boot';
   import { readLayout } from './lib/layout';
-  import { openWorkspace } from './lib/parse';
+  import { openFiles } from './lib/parse';
 
   const api = createApi();
   const KEY = 'cv.version';
   let app = $state<{ flush: () => Promise<void> }>();
 
-  const offline: Init = { versionId: null, versions: [], texts: offlineTexts, data: offlineData, layout: {}, photoUrl: offlinePhoto };
+  const offline: Init = { versionId: null, versions: [], files: offlineFiles, data: offlineData, layout: {}, photoUrl: offlinePhoto };
 
   /** Load one version from the server (the remembered or first one by default). No server: the build-time data. */
   async function load(pick?: number): Promise<Init> {
@@ -25,7 +25,9 @@
     const id = (versions.find((v) => v.id === pick) ?? versions.find((v) => v.id === saved) ?? versions[0]).id;
     const v = await api.get(id);
     localStorage.setItem(KEY, String(id));
-    return { versionId: id, versions, texts: v.files, data: openWorkspace(v.files).data, layout: readLayout(v.layout), photoUrl: v.hasPhoto ? api.photoUrl(id) : undefined };
+    const o = openFiles(v.files);
+    if (!o.ok) throw new Error(`${o.error.file}: ${o.error.message}`);
+    return { versionId: id, versions, files: v.files, data: o.data, layout: readLayout(v.layout), photoUrl: v.hasPhoto ? api.photoUrl(id) : undefined };
   }
 
   let p = $state(load());

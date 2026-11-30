@@ -2,16 +2,16 @@
   import { images } from 'virtual:cv-data';
   import { onDestroy } from 'svelte';
   import type { Api } from './lib/api';
-  import { createAutosave, type SaveStatus } from './lib/autosave';
+  import type { SaveStatus } from './lib/autosave';
+  import { createCvStore } from './lib/store';
   import type { Actions, Init } from './lib/boot';
   import { mergeContacts, restoreContacts } from './lib/layout';
-  import { newSession } from './lib/session';
-  import VersionBar from './lib/VersionBar.svelte';
+    import VersionBar from './lib/VersionBar.svelte';
   import type { TextMode } from './lib/photo';
   import Resume from './Resume.svelte';
   import { lookupPhoto } from './lib/photomap';
   import type { CvData } from './lib/schema';
-  import type { DataFile } from './lib/dataset';
+  import type { FileValues } from './lib/store';
   import {
     MARGIN_MM, PAPERS, buildTree, fit, initialContacts, presetFromSearch, toggle,
     type Contact, type PaperId, type TreeNode,
@@ -27,7 +27,6 @@
   const urlPreset = presetFromSearch(location.search, initialData.presets);
   const first = urlPreset ?? initialData.presets.find((p) => p.id === L.preset);
   const start = !urlPreset && L.selected && L.order ? reconcile({ selected: new Set(L.selected), order: L.order }, initialData) : presetState(initialData, first);
-  const session = newSession(init.texts);
 
   let data = $state.raw<CvData>(initialData);
   let presetId = $state(first?.id ?? '');
@@ -36,13 +35,22 @@
   let contacts = $state<Contact[]>(restoreContacts(L.contacts, initialContacts(initialData.header)));
   let paperId = $state<PaperId>(L.paper ?? 'a4');
 
-  // Autosave (server mode only). Data files are queued by the Data panel for valid edits only.
-  let saveStatus = $state<SaveStatus>({ state: 'saved' });
-  const saver = api && init.versionId !== null ? createAutosave((s) => (saveStatus = s)) : undefined;
+  // The one data store: the Data panel (and later the preview) mutate it; it validates, notifies and autosaves.
   const vid = init.versionId;
-  const saveFile = (f: DataFile, text: string) => saver?.queue(`file:${f}`, () => api!.putFile(vid!, f, text));
-  export const flush = async () => void (await saver?.flush());
-  onDestroy(() => void saver?.dispose());
+  const store = createCvStore(init.files, api && vid !== null ? { put: (f, v) => api.putFile(vid, f, v) } : {});
+  const saver = store.saver;
+  let saveStatus = $state<SaveStatus>(store.status);
+  let files = $state.raw<FileValues>(init.files);
+  const unsub = store.subscribe((s) => {
+    saveStatus = s.status;
+    files = s.files;
+    if (s.data !== data) setData(s.data);
+  });
+  export const flush = () => store.flush();
+  onDestroy(() => {
+    unsub();
+    void store.dispose();
+  });
   let contentH = $state(0);
   let open = $state<Set<string>>(new Set());
   let photoOn = $state(L.photoOn ?? false);
@@ -268,7 +276,7 @@
           <div role="tabpanel" id="panel-data" aria-labelledby="tab-data">
             {#if photoError}<p role="alert" class="mb-2 rounded-md bg-red-50 px-2 py-1 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{photoError}</p>{/if}
             {#await import('./lib/DataPanel.svelte') then { default: DataPanel }}
-              <DataPanel onData={setData} {session} onSave={saver ? saveFile : undefined} status={saveStatus} />
+              <DataPanel {files} status={saver ? saveStatus : undefined} />
             {/await}
           </div>
         {/if}

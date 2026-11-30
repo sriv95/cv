@@ -15,6 +15,8 @@ export interface LoadResult {
   files: string[];
   /** Raw YAML text of each file, as read. */
   texts: Record<DataFile, string>;
+  /** Validated value of each file (what the app stores as JSON). */
+  values: Record<DataFile, unknown>;
   /** Data URL of header.photo (original bytes), when set. */
   photoUrl?: string;
 }
@@ -62,6 +64,7 @@ export function loadCvData(dataDir: string, exampleDir: string): LoadResult {
   return {
     data,
     photoUrl,
+    values,
     dir,
     usedExample,
     files,
