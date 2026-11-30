@@ -5,7 +5,12 @@ import type { CvData } from './schema';
 
 export interface FileError {
   file: DataFile;
+  /** Full message: "path: detail". */
   message: string;
+  /** Where inside the file the problem is (for an inline message next to that field). */
+  path?: (string | number)[];
+  /** The plain problem text without the path. */
+  detail?: string;
 }
 export type CheckResult = { ok: true; value: unknown } | { ok: false; error: FileError };
 
@@ -15,7 +20,7 @@ export function checkFile(file: DataFile, value: unknown): CheckResult {
   if (r.success) return { ok: true, value: r.data };
   const i = r.error.issues[0];
   const path = i.path.filter((p): p is string | number => typeof p !== 'symbol');
-  return { ok: false, error: { file, message: `${path.join('.') || '(root)'}: ${i.message}` } };
+  return { ok: false, error: { file, message: `${path.join('.') || '(root)'}: ${i.message}`, path, detail: i.message } };
 }
 
 export type OpenResult = { ok: true; parsed: Record<DataFile, unknown>; data: CvData } | { ok: false; error: FileError };
@@ -32,6 +37,6 @@ export function openFiles(files: Record<DataFile, unknown>, last?: DataFile): Op
     return { ok: true, parsed, data: assembleDataset(parsed, (f) => f, last) };
   } catch (e) {
     if (!(e instanceof DatasetError)) throw e;
-    return { ok: false, error: { file: e.file, message: `${e.path.join('.')}: ${e.detail}` } };
+    return { ok: false, error: { file: e.file, message: `${e.path.join('.')}: ${e.detail}`, path: e.path, detail: e.detail } };
   }
 }
