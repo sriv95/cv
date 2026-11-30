@@ -99,6 +99,17 @@ export function createCvStore(initial: FileValues, opts: StoreOptions = {}) {
         return root;
       });
     },
+    /** Like updateAt, but also creates a missing key; `undefined` removes the key (optional fields). */
+    setAt(file: DataFile, path: Path, value: unknown): Mutation {
+      return mutate(file, (root) => {
+        const [p, k] = parent(root, path);
+        if (value === undefined) {
+          if (Array.isArray(p)) throw new Error('cannot remove a list item here');
+          delete p[k];
+        } else p[k] = value;
+        return root;
+      });
+    },
     /** Insert `value` into the list at `listPath` at `index` (default: end). */
     addEntry(file: DataFile, listPath: Path, value: unknown, index?: number): Mutation {
       return mutate(file, (root) => {

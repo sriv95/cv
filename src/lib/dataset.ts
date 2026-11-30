@@ -35,16 +35,16 @@ export function assembleDataset(values: Record<DataFile, unknown>, label: (f: Da
   const claim = (id: string, file: DataFile, path: (string | number)[], where: string) => {
     const prev = ids.get(id);
     if (prev) fail(file, path, `duplicate id "${id}" (also ${prev})`, where);
-    ids.set(id, `${file}.yaml:${path.join('.')}`);
+    ids.set(id, `${file}:${path.join('.')}`);
   };
   const order = [...SECTION_IDS].sort((a, b) => Number(a === last) - Number(b === last));
   for (const sid of order) {
     const s = values[sid] as { items: { id: string; bullets?: { id: string }[] }[] };
-    ids.has(sid) || ids.set(sid, `${sid}.yaml:(section)`);
+    ids.has(sid) || ids.set(sid, `${sid}:(section)`);
     s.items.forEach((it, i) => {
-      claim(it.id, sid, ['items', i, 'id'], `${sid}.yaml:items.${i}.id`);
+      claim(it.id, sid, ['items', i, 'id'], `${sid}:items.${i}.id`);
       it.bullets?.forEach((b, j) =>
-        claim(b.id, sid, ['items', i, 'bullets', j, 'id'], `${sid}.yaml:items.${i}.bullets.${j}.id`),
+        claim(b.id, sid, ['items', i, 'bullets', j, 'id'], `${sid}:items.${i}.bullets.${j}.id`),
       );
     });
     sections[sid] = { ...s, id: sid };
