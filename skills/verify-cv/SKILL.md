@@ -77,7 +77,7 @@ Separate script. Builds the client and the Rust server (`server/target/debug/cv-
 
     npm run verify:awards     # node skills/verify-cv/awards.mjs [outDir]
 
-Separate script, same throwaway setup as `verify:edit` (temp DB from a COPY of `data.example/` with 3 awards, free port). Checks awards render like projects (`Name | Organizer`, italic date right, bullets below, same DOM skeleton), no ` | ` without organizer, no `<ul>` without bullets, PDF text, Data tab Awards form edit persists after reload, and the project entry is unchanged. Evidence: `awards-preview.png`, `awards-pdf.pdf`, `awards-pdf-edited.pdf`.
+Separate script, same throwaway setup as `verify:edit` (temp DB from a COPY of `data.example/` with 3 awards, free port). Checks awards render like projects (`Name | Description`, italic date right, bullets below, same DOM skeleton), no ` | ` without description, no `<ul>` without bullets, PDF text, Data tab Awards form edit persists after reload, and the project entry is unchanged. Evidence: `awards-preview.png`, `awards-pdf.pdf`, `awards-pdf-edited.pdf`.
 
 ## Server and Caddy
 

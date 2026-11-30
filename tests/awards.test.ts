@@ -5,13 +5,13 @@ import { createCvStore } from '../src/lib/store';
 import { goodFiles } from './files';
 
 describe('award schema', () => {
-  it('parses name only (organizer, date, bullets optional)', () => {
+  it('parses name only (description, date, bullets optional)', () => {
     const a = award.parse({ id: 'a1', name: 'Prize' });
     expect(a).toEqual({ id: 'a1', name: 'Prize', bullets: [] });
   });
-  it('parses organizer, date and bullets', () => {
-    const a = award.parse({ id: 'a1', name: 'Prize', organizer: 'Org', date: 2022, bullets: [{ id: 'b1', text: 'x' }] });
-    expect(a.organizer).toBe('Org');
+  it('parses description, date and bullets', () => {
+    const a = award.parse({ id: 'a1', name: 'Prize', description: 'Org', date: 2022, bullets: [{ id: 'b1', text: 'x' }] });
+    expect(a.description).toBe('Org');
     expect(a.date).toBe('2022');
     expect(a.bullets).toHaveLength(1);
   });

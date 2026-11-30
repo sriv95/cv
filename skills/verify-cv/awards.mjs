@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Awards-like-projects check (real server + browser). Usage: node skills/verify-cv/awards.mjs [outDir]  (npm run verify:awards)
 // Throwaway: temp DB seeded from a COPY of data.example/ with 3 awards (full, name+date only, name+bullets), free port (never 8095).
-// a award with organizer+bullets: "Name | Organizer" (<i> organizer), <i> date right, <ul> below, same DOM skeleton as a project entry.
-// b no organizer -> no " | "; no bullets -> no <ul>, no extra gap. Checked in preview and in the print PDF text.
+// a award with description+bullets: "Name | Description" (<i> description), <i> date right, <ul> below, same DOM skeleton as a project entry.
+// b no description -> no " | "; no bullets -> no <ul>, no extra gap. Checked in preview and in the print PDF text.
 // d Data tab: "+ Add bullet" on an award stored without a bullets key works (no "not a list" alert).
-// c Data tab Awards form edit (name/organizer/date/bullet) saves, GET and reload show it. Projects entry markup unchanged by it.
+// c Data tab Awards form edit (name/description/date/bullet) saves, GET and reload show it. Projects entry markup unchanged by it.
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -25,7 +25,7 @@ const AWARDS = `title: Awards
 items:
   - id: award-full
     name: Full Award
-    organizer: Org Alpha
+    description: Org Alpha
     date: 2023
     bullets:
       - id: award-full-1
@@ -99,7 +99,7 @@ async function main() {
   const [full, plain, nodate] = aw;
   console.log('INFO award texts: ' + JSON.stringify(aw.map((a) => a.text)));
   ok('a full award text "Full Award | Org Alpha 2023"', full.text.startsWith('Full Award | Org Alpha 2023'), full.text);
-  ok('a name bold, italics = [organizer, date]', full.bold === 'Full Award' && JSON.stringify(full.italics) === '["Org Alpha","2023"]', JSON.stringify(full.italics));
+  ok('a name bold, italics = [description, date]', full.bold === 'Full Award' && JSON.stringify(full.italics) === '["Org Alpha","2023"]', JSON.stringify(full.italics));
   ok('a one <ul> with 2 <li> below', full.ul === 1 && full.li === 2);
   const g = await page.evaluate(() => {
     const sec = [...document.querySelectorAll('.resume section')].find((s) => s.querySelector('h2')?.textContent.trim() === 'Awards');
@@ -107,11 +107,11 @@ async function main() {
     const er = e.getBoundingClientRect(), dr = dt.getBoundingClientRect(), ur = ul.getBoundingClientRect(), rr = row.getBoundingClientRect();
     return { dateRight: er.right - dr.right, rowFlex: getComputedStyle(row).display, dateItalic: getComputedStyle(dt).fontStyle, orgItalic: getComputedStyle(row.querySelector('span > i')).fontStyle, ulBelow: ur.top >= rr.bottom - 0.5 };
   });
-  ok('a date italic, right-aligned; organizer italic; ul below row', g.rowFlex === 'flex' && g.dateItalic === 'italic' && g.orgItalic === 'italic' && g.dateRight < 2 && g.ulBelow, JSON.stringify(g));
+  ok('a date italic, right-aligned; description italic; ul below row', g.rowFlex === 'flex' && g.dateItalic === 'italic' && g.orgItalic === 'italic' && g.dateRight < 2 && g.ulBelow, JSON.stringify(g));
   // same skeleton as project entry (project has stack+date+bullets)
   const norm = (s) => s.replace(/data-[a-z-]+="[^"]*"/g, '');
   ok('a award skeleton == project entry skeleton', norm(full.skel).replace(/<li[^]*<\/li>/, '<li>') === norm(pr[0].skel).replace(/<li[^]*<\/li>/, '<li>'), `\naward:   ${full.skel.slice(0, 300)}\nproject: ${pr[0].skel.slice(0, 300)}`);
-  ok('b no organizer -> no " | "', !plain.text.includes('|') && !nodate.text.includes('|') && plain.italics.length === 1, plain.text);
+  ok('b no description -> no " | "', !plain.text.includes('|') && !nodate.text.includes('|') && plain.italics.length === 1, plain.text);
   ok('b no bullets -> no <ul>/<li>', plain.ul === 0 && plain.li === 0);
   ok('b no-bullet entry has no extra gap (height == one row)', Math.abs(plain.height - nodate.height + 0) >= 0 && plain.height < full.height / 2 && plain.height <= 20, `plain ${plain.height}px, full ${full.height}px`);
   ok('b no date -> no date italic', nodate.italics.length === 0);
@@ -130,10 +130,10 @@ async function main() {
   const d = page.locator('details').first();
   if (!(await d.evaluate((e) => e.open))) await d.locator('summary').click();
   const fill = async (label, val, exact = true) => { await d.getByLabel(label, { exact }).first().fill(val); await savedSel(); await sleep(250); };
-  await fill('Name', 'Edited Award'); await fill('Organizer', 'Edited Org'); await fill('Date', '2025');
+  await fill('Name', 'Edited Award'); await fill('Description', 'Edited Org'); await fill('Date', '2025');
   await d.getByLabel('Bullet 1', { exact: true }).fill('Edited bullet one'); await savedSel(); await sleep(400);
   const a0 = (await awardsApi())[0];
-  ok('c GET shows edits', a0.name === 'Edited Award' && a0.organizer === 'Edited Org' && String(a0.date) === '2025' && a0.bullets[0].text === 'Edited bullet one', JSON.stringify(a0));
+  ok('c GET shows edits', a0.name === 'Edited Award' && a0.description === 'Edited Org' && String(a0.date) === '2025' && a0.bullets[0].text === 'Edited bullet one', JSON.stringify(a0));
   let e1 = (await entries('Awards'))[0];
   ok('c preview shows edits', e1.text.startsWith('Edited Award | Edited Org 2025') && e1.text.includes('Edited bullet one'), e1.text);
   await load();
@@ -141,11 +141,11 @@ async function main() {
   ok('c reload persists + renders', e1.text.startsWith('Edited Award | Edited Org 2025') && e1.text.includes('Edited bullet one'), e1.text);
   await page.click('#tab-data'); await page.click('#data-tab-awards');
   const d2 = page.locator('details').first(); if (!(await d2.evaluate((e) => e.open))) await d2.locator('summary').click();
-  ok('c form shows persisted values', (await d2.getByLabel('Organizer', { exact: true }).first().inputValue()) === 'Edited Org' && (await d2.getByLabel('Name', { exact: true }).first().inputValue()) === 'Edited Award');
-  // clearing organizer removes " | "
-  await d2.getByLabel('Organizer', { exact: true }).first().fill(''); await savedSel(); await sleep(400);
+  ok('c form shows persisted values', (await d2.getByLabel('Description', { exact: true }).first().inputValue()) === 'Edited Org' && (await d2.getByLabel('Name', { exact: true }).first().inputValue()) === 'Edited Award');
+  // clearing description removes " | "
+  await d2.getByLabel('Description', { exact: true }).first().fill(''); await savedSel(); await sleep(400);
   e1 = (await entries('Awards'))[0];
-  ok('c clearing organizer removes " | "', !e1.text.includes('|') && e1.text.startsWith('Edited Award 2025'), e1.text);
+  ok('c clearing description removes " | "', !e1.text.includes('|') && e1.text.startsWith('Edited Award 2025'), e1.text);
   const p2 = await pdfText(path.join(out, 'awards-pdf-edited.pdf'));
   ok('c PDF shows edits', p2.text.includes('Edited Award') && p2.text.includes('2025') && p2.text.includes('Edited bullet one') && p2.pages === 1);
   const pr2 = (await entries('Projects'))[0];
@@ -158,6 +158,10 @@ async function main() {
   await savedSel(); await sleep(400);
   const a1 = (await awardsApi())[1];
   ok('d GET shows the new bullet', a1.id === 'award-plain' && a1.bullets?.length === 1, JSON.stringify(a1));
+  await d3.getByLabel('Bullet 1', { exact: true }).fill('Persisted new bullet'); await savedSel(); await sleep(400);
+  await load();
+  const e2 = (await entries('Awards'))[1];
+  ok('d new bullet persists after reload and renders', e2.text.includes('Persisted new bullet') && (await awardsApi())[1].bullets[0].text === 'Persisted new bullet', e2.text);
   ok('no page errors', errors.length === 0, errors.join(' | '));
 }
 
