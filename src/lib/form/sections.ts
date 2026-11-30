@@ -63,10 +63,12 @@ export const SECTION_DEFS: Record<SectionId, SectionDef> = {
   awards: {
     entry: 'award',
     fields: [
-      { key: 'text', label: 'Award', multiline: true },
+      { key: 'name', label: 'Name' },
+      { key: 'organizer', label: 'Organizer', optional: true },
       { key: 'date', label: 'Date', optional: true },
     ],
-    titleKeys: ['text'],
-    blank: { text: 'New award' },
+    bullets: true,
+    titleKeys: ['name'],
+    blank: { name: 'New award' },
   },
 };

@@ -61,7 +61,17 @@ export const project = z.object({
   bullets,
 });
 export const skill = z.object({ id, label: text, text });
-export const award = z.object({ id, text, date: date.optional() });
+/** Awards render like projects. Legacy shape { text } still loads: `text` becomes `name`. */
+export const award = z.preprocess(
+  (v) => {
+    if (v && typeof v === 'object' && !Array.isArray(v) && 'text' in v && !('name' in v)) {
+      const { text: name, ...rest } = v as Record<string, unknown>;
+      return { ...rest, name };
+    }
+    return v;
+  },
+  z.object({ id, name: text, organizer: text.optional(), date: date.optional(), bullets }),
+);
 
 const section = <T extends z.ZodType>(item: T) =>
   z.object({ title: text, items: z.array(item) });

@@ -135,16 +135,14 @@
             {@render list_('experience', it.id, it.bullets)}
           </div>
         {/each}
-      {:else if sid === 'projects'}
-        {#each itemsOf(sec.items, 'projects') as it (it.id)}
-          <div class="mb-1">
-            <div class="flex justify-between"><span><b use:inlineEdit={f('projects', ip('projects', it.id, 'name'), it.name)}></b>{#if it.stack} | <i use:inlineEdit={f('projects', ip('projects', it.id, 'stack'), it.stack)}></i>{/if}</span><i use:inlineEdit={f('projects', ip('projects', it.id, 'date'), it.date)}></i></div>
-            {@render list_('projects', it.id, it.bullets)}
-          </div>
-        {/each}
       {:else}
-        {#each itemsOf(sec.items, 'awards') as it (it.id)}
-          <div class="flex justify-between"><span use:inlineEdit={f('awards', ip('awards', it.id, 'text'), it.text)}></span>{#if it.date}<i use:inlineEdit={f('awards', ip('awards', it.id, 'date'), it.date)}></i>{/if}</div>
+        {#each itemsOf(sec.items, sid === 'projects' ? 'projects' : 'awards') as it (it.id)}
+          {@const sub = 'stack' in it ? it.stack : 'organizer' in it ? it.organizer : undefined}
+          {@const subKey = sid === 'projects' ? 'stack' : 'organizer'}
+          <div class="mb-1">
+            <div class="flex justify-between"><span><b use:inlineEdit={f(sid, ip(sid, it.id, 'name'), it.name)}></b>{#if sub} | <i use:inlineEdit={f(sid, ip(sid, it.id, subKey), sub)}></i>{/if}</span>{#if it.date}<i use:inlineEdit={f(sid, ip(sid, it.id, 'date'), it.date)}></i>{/if}</div>
+            {@render list_(sid, it.id, it.bullets)}
+          </div>
         {/each}
       {/if}
     </section>

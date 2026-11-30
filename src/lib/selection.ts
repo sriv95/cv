@@ -27,9 +27,8 @@ function itemLabel(sid: SectionId, item: Record<string, unknown>): string {
     case 'experience':
       return `${s('role')} | ${s('org')}`;
     case 'projects':
-      return s('name');
     case 'awards':
-      return s('text');
+      return s('name');
   }
 }
 
