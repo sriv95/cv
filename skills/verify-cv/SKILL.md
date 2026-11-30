@@ -73,6 +73,12 @@ Separate script. Builds the client and the Rust server (`server/target/debug/cv-
 - d: reload keeps the edits and order (GET and preview).
 - e: after hover plus an open edit, the print PDF equals a PDF of untouched data (`tools/pdf-compare.sh`, `PDF: SAME`) and no `[data-ie]`/`[contenteditable]` node has an outline or background in print. Chromium draws the text caret of an open edit into the PDF, so the script hides `caret-color` first (not app styling).
 
+## Awards layout (real server)
+
+    npm run verify:awards     # node skills/verify-cv/awards.mjs [outDir]
+
+Separate script, same throwaway setup as `verify:edit` (temp DB from a COPY of `data.example/` with 3 awards, free port). Checks awards render like projects (`Name | Organizer`, italic date right, bullets below, same DOM skeleton), no ` | ` without organizer, no `<ul>` without bullets, PDF text, Data tab Awards form edit persists after reload, and the project entry is unchanged. Evidence: `awards-preview.png`, `awards-pdf.pdf`, `awards-pdf-edited.pdf`.
+
 ## Server and Caddy
 
     npm run verify:server     # node skills/verify-cv/server.mjs
