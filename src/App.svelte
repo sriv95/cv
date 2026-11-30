@@ -13,11 +13,11 @@
   import type { CvData } from './lib/schema';
   import type { FileValues } from './lib/store';
   import {
-    MARGIN_MM, PAPERS, buildTree, fit, initialContacts, presetFromSearch, toggle,
+    MARGIN_MM, PAPERS, buildTree, fit, initialContacts, presetFromSearch,
     type Contact, type PaperId, type TreeNode,
   } from './lib/selection';
   import {
-    moveBy, moveNode, moveNodeDown, moveNodeUp, moveTo, presetState, reconcile, type OrderState,
+    presetState, reconcile, type OrderState,
   } from './lib/order';
 
   /** `api` set = server mode (autosave to `init.versionId`); unset = offline build-time data, nothing saved. */
@@ -43,7 +43,8 @@
   let files = $state.raw<FileValues>(init.files);
   export const flush = () => store.flush();
   let contentH = $state(0);
-  let open = $state<Set<string>>(new Set());
+  /** Expanded Data-tree ids (section ids, item ids, 'header'); stage 2 adds to it to reveal a field. */
+  let open = $state.raw<Set<string>>(new Set());
   let photoOn = $state(L.photoOn ?? false);
   let photoMode = $state<TextMode>(L.photoMode ?? 'page');
   let uploadUrl = $state<string | undefined>();
@@ -130,55 +131,8 @@
     else u.searchParams.delete('preset');
     history.replaceState(null, '', u);
   }
-  const flip = (id: string) => {
-    const n = new Set(open);
-    n.has(id) ? n.delete(id) : n.add(id);
-    open = n;
-  };
   const pageCss = $derived(`@page{size:${paper.css};margin:${MARGIN_MM}mm}`);
 
-  /** Children of `n` in the current manual order. */
-  function kids(n: TreeNode): TreeNode[] {
-    const pos = new Map((order.children[n.id] ?? []).map((id, i) => [id, i]));
-    return [...n.children].sort((a, b) => (pos.get(a.id) ?? Infinity) - (pos.get(b.id) ?? Infinity));
-  }
-  const sectionNodes = $derived(order.sections.map((s) => tree[s]).filter(Boolean));
-
-  // Native drag and drop. One drag at a time; drops only count inside the same parent group.
-  let drag = $state<{ group: string; id: string } | null>(null);
-  let over = $state<string | null>(null);
-  const groupOf = (parent: string | null) => parent ?? '#sections';
-  function dragStart(e: DragEvent, group: string, id: string) {
-    drag = { group, id };
-    e.dataTransfer?.setData('text/plain', id);
-    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-    const row = (e.currentTarget as HTMLElement).closest('[data-row]');
-    if (row && e.dataTransfer) e.dataTransfer.setDragImage(row, 8, 8);
-  }
-  function dragOver(e: DragEvent, group: string, id: string) {
-    if (!drag || drag.group !== group) return;
-    e.preventDefault();
-    over = id;
-  }
-  function dropTreeRow(e: DragEvent, parent: string | null, id: string, index: number) {
-    if (!drag || drag.group !== groupOf(parent)) return;
-    e.preventDefault();
-    order = moveNode(order, parent, drag.id, index);
-    void id;
-    dragEnd();
-  }
-  function dropContact(e: DragEvent, index: number) {
-    if (!drag || drag.group !== '#contacts') return;
-    e.preventDefault();
-    contacts = moveTo(contacts, contacts.findIndex((c) => c.key === drag!.id), index);
-    dragEnd();
-  }
-  const dragEnd = () => ((drag = null), (over = null));
-
-  const rowCls = (group: string, id: string) =>
-    `flex items-center gap-1 rounded-md py-0.5 pr-1 ${drag?.id === id && drag.group === group ? 'opacity-40' : ''} ${over === id && drag?.group === group && drag.id !== id ? 'bg-accent-50 ring-1 ring-accent-400 dark:bg-accent-500/10' : ''}`;
-  const iconBtn =
-    'grid size-6 shrink-0 place-items-center rounded text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:outline-2 focus-visible:outline-accent-500 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-zinc-700 dark:hover:text-zinc-200';
   const card = 'rounded-xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900';
   const field =
     'mt-1 block w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-zinc-900 focus-visible:outline-2 focus-visible:outline-accent-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
@@ -234,7 +188,7 @@
             </section>
 
             <section class={card}>
-              <h2 class={heading}>Contact</h2>
+              <h2 class={heading}>Photo</h2>
               <div class="mb-2 space-y-1 border-b border-zinc-200 pb-2 dark:border-zinc-800">
                 <label class="flex items-center gap-2 font-medium">
                   <input type="checkbox" class="accent-accent-600" bind:checked={photoOn} disabled={!photoSrc} /> Photo
@@ -251,33 +205,13 @@
                   </fieldset>
                 {/if}
               </div>
-              <div role="group" aria-label="Contact" class="space-y-0.5">
-                {#each contacts as c, i (c.key)}
-                  <div data-row role="presentation" class={rowCls('#contacts', c.key)}
-                    ondragover={(e) => dragOver(e, '#contacts', c.key)} ondrop={(e) => dropContact(e, i)}>
-                    {@render handle('#contacts', c.key, c.label)}
-                    <input type="checkbox" class="accent-accent-600" bind:checked={c.on} aria-label="Show {c.label}" />
-                    <input class="min-w-0 flex-1 rounded-md border border-zinc-300 bg-white px-1.5 py-0.5 dark:border-zinc-700 dark:bg-zinc-950" bind:value={c.text} aria-label={c.label} />
-                    {@render arrows(c.label, i === 0, i === contacts.length - 1, () => (contacts = moveBy(contacts, i, -1)), () => (contacts = moveBy(contacts, i, 1)))}
-                  </div>
-                {/each}
-              </div>
-            </section>
-
-            <section class={card}>
-              <fieldset class="min-w-0">
-                <legend class={heading}>Sections</legend>
-                {#each sectionNodes as n, i (n.id)}
-                  {@render node(n, 0, null, i, sectionNodes.length)}
-                {/each}
-              </fieldset>
             </section>
           </div>
         {:else}
           <div role="tabpanel" id="panel-data" aria-labelledby="tab-data">
             {#if photoError}<p role="alert" class="mb-2 rounded-md bg-red-50 px-2 py-1 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{photoError}</p>{/if}
             {#await import('./lib/DataPanel.svelte') then { default: DataPanel }}
-              <DataPanel {store} onPhotoUpload={upload} />
+              <DataPanel {store} {data} {tree} bind:order bind:selected bind:contacts bind:open onPhotoUpload={upload} />
             {/await}
           </div>
         {/if}
@@ -294,43 +228,3 @@
     </main>
   </div>
 </div>
-
-{#snippet handle(group: string, id: string, label: string)}
-  <span
-    role="presentation" draggable="true" title="Drag to reorder"
-    class="grid size-6 shrink-0 cursor-grab place-items-center rounded text-zinc-400 hover:text-zinc-700 active:cursor-grabbing dark:hover:text-zinc-200"
-    ondragstart={(e) => dragStart(e, group, id)} ondragend={dragEnd} aria-hidden="true" data-label={label}
-  >
-    <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
-      <circle cx="2" cy="2" r="1.3" /><circle cx="8" cy="2" r="1.3" /><circle cx="2" cy="7" r="1.3" />
-      <circle cx="8" cy="7" r="1.3" /><circle cx="2" cy="12" r="1.3" /><circle cx="8" cy="12" r="1.3" />
-    </svg>
-  </span>
-{/snippet}
-
-{#snippet arrows(label: string, isFirst: boolean, isLast: boolean, up: () => void, down: () => void)}
-  <button type="button" class={iconBtn} disabled={isFirst} onclick={up} aria-label="Move {label} up">↑</button>
-  <button type="button" class={iconBtn} disabled={isLast} onclick={down} aria-label="Move {label} down">↓</button>
-{/snippet}
-
-{#snippet node(n: TreeNode, depth: number, parent: string | null, index: number, count: number)}
-  {@const group = groupOf(parent)}
-  <div style="padding-left:{depth * 14}px">
-    <div data-row role="presentation" class={rowCls(group, n.id)}
-      ondragover={(e) => dragOver(e, group, n.id)} ondrop={(e) => dropTreeRow(e, parent, n.id, index)}>
-      {@render handle(group, n.id, n.label)}
-      {#if n.children.length}
-        <button class="{iconBtn} w-4" onclick={() => flip(n.id)} aria-label="Expand {n.label}">{open.has(n.id) ? '▾' : '▸'}</button>
-      {:else}<span class="w-4 shrink-0"></span>{/if}
-      <label class="flex min-w-0 flex-1 items-center gap-1.5">
-        <input type="checkbox" class="accent-accent-600" checked={selected.has(n.id)} onchange={() => (selected = toggle(data, selected, n.id))} />
-        <span class="truncate {n.kind === 'section' ? 'font-semibold' : ''}" title={n.label}>{n.label}</span>
-      </label>
-      {@render arrows(n.label, index === 0, index === count - 1, () => (order = moveNodeUp(order, parent, n.id)), () => (order = moveNodeDown(order, parent, n.id)))}
-    </div>
-    {#if open.has(n.id)}
-      {@const ks = kids(n)}
-      {#each ks as c, ci (c.id)}{@render node(c, depth + 1, n.id, ci, ks.length)}{/each}
-    {/if}
-  </div>
-{/snippet}
