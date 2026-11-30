@@ -1,10 +1,17 @@
 <script lang="ts">
-  import initialData, { photoUrl, images } from 'virtual:cv-data';
+  import { images } from 'virtual:cv-data';
   import { onDestroy } from 'svelte';
+  import type { Api } from './lib/api';
+  import { createAutosave, type SaveStatus } from './lib/autosave';
+  import type { Actions, Init } from './lib/boot';
+  import { mergeContacts, restoreContacts } from './lib/layout';
+  import { newSession } from './lib/session';
+  import VersionBar from './lib/VersionBar.svelte';
   import type { TextMode } from './lib/photo';
   import Resume from './Resume.svelte';
   import { lookupPhoto } from './lib/photomap';
   import type { CvData } from './lib/schema';
+  import type { DataFile } from './lib/dataset';
   import {
     MARGIN_MM, PAPERS, buildTree, fit, initialContacts, presetFromSearch, toggle,
     type Contact, type PaperId, type TreeNode,
@@ -13,28 +20,54 @@
     moveBy, moveNode, moveNodeDown, moveNodeUp, moveTo, presetState, reconcile, type OrderState,
   } from './lib/order';
 
-  let data = $state.raw<CvData>(initialData);
-  const first = presetFromSearch(location.search, initialData.presets);
-  const init = presetState(initialData, first);
+  /** `api` set = server mode (autosave to `init.versionId`); unset = offline build-time data, nothing saved. */
+  let { init, actions, api }: { init: Init; actions?: Actions; api?: Api } = $props();
+  const initialData = init.data;
+  const L = init.layout;
+  const urlPreset = presetFromSearch(location.search, initialData.presets);
+  const first = urlPreset ?? initialData.presets.find((p) => p.id === L.preset);
+  const start = !urlPreset && L.selected && L.order ? reconcile({ selected: new Set(L.selected), order: L.order }, initialData) : presetState(initialData, first);
+  const session = newSession(init.texts);
 
+  let data = $state.raw<CvData>(initialData);
   let presetId = $state(first?.id ?? '');
-  let order = $state.raw<OrderState>(init.order);
-  let selected = $state.raw<Set<string>>(init.selected);
-  let contacts = $state<Contact[]>(initialContacts(initialData.header));
-  let paperId = $state<PaperId>('a4');
+  let order = $state.raw<OrderState>(start.order);
+  let selected = $state.raw<Set<string>>(start.selected);
+  let contacts = $state<Contact[]>(restoreContacts(L.contacts, initialContacts(initialData.header)));
+  let paperId = $state<PaperId>(L.paper ?? 'a4');
+
+  // Autosave (server mode only). Data files are queued by the Data panel for valid edits only.
+  let saveStatus = $state<SaveStatus>({ state: 'saved' });
+  const saver = api && init.versionId !== null ? createAutosave((s) => (saveStatus = s)) : undefined;
+  const vid = init.versionId;
+  const saveFile = (f: DataFile, text: string) => saver?.queue(`file:${f}`, () => api!.putFile(vid!, f, text));
+  export const flush = async () => void (await saver?.flush());
+  onDestroy(() => void saver?.dispose());
   let contentH = $state(0);
   let open = $state<Set<string>>(new Set());
-  let photoOn = $state(false);
-  let photoMode = $state<TextMode>('page');
+  let photoOn = $state(L.photoOn ?? false);
+  let photoMode = $state<TextMode>(L.photoMode ?? 'page');
   let uploadUrl = $state<string | undefined>();
   // Build-time photo keeps its data URL; a photo: edited later resolves through the image map.
-  let dataPhoto = $state<string | undefined>(photoUrl);
+  let dataPhoto = $state<string | undefined>(init.photoUrl);
   let photoError = $state<string | null>(null);
   const photoSrc = $derived(uploadUrl ?? dataPhoto);
-  function upload(e: Event) {
+  async function upload(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
     if (!f) return;
+    if (api) {
+      input.value = '';
+      try {
+        await api.putPhoto(vid!, f);
+        dataPhoto = api.photoUrl(vid!);
+        photoError = null;
+        photoOn = true;
+      } catch (err) {
+        photoError = `Photo not saved: ${(err as Error).message}`;
+      }
+      return;
+    }
     if (uploadUrl) URL.revokeObjectURL(uploadUrl);
     uploadUrl = URL.createObjectURL(f);
     photoOn = true;
@@ -51,20 +84,32 @@
   function setData(next: CvData) {
     const r = reconcile({ selected, order }, next);
     data = next;
-    const ph = lookupPhoto(next.header.photo, images, initialData.header.photo, photoUrl);
-    if (ph.ok) {
-      dataPhoto = ph.url;
-      photoError = null;
-    } else photoError = ph.error;
+    if (!api) {
+      const ph = lookupPhoto(next.header.photo, images, initialData.header.photo, init.photoUrl);
+      if (ph.ok) {
+        dataPhoto = ph.url;
+        photoError = null;
+      } else photoError = ph.error;
+    }
     selected = r.selected;
     order = r.order;
     const fresh = initialContacts(next.header);
-    contacts = [
-      ...contacts.filter((c) => fresh.some((f) => f.key === c.key)).map((c) => ({ ...c, ...fresh.find((f) => f.key === c.key)!, on: c.on })),
-      ...fresh.filter((f) => !contacts.some((c) => c.key === f.key)),
-    ];
+    contacts = mergeContacts(contacts, fresh);
     if (presetId && !next.presets.some((p) => p.id === presetId)) presetId = '';
   }
+
+  // Layout autosave: any change of the layout state queues one save of the whole layout.
+  const layoutJson = $derived(
+    JSON.stringify({ preset: presetId, paper: paperId, photoOn, photoMode, selected: [...selected], order, contacts: contacts.map(({ key, text, on }) => ({ key, text, on })) }),
+  );
+  let lastLayout: string | undefined;
+  $effect(() => {
+    const j = layoutJson;
+    if (!saver || j === lastLayout) return;
+    const first = lastLayout === undefined;
+    lastLayout = j;
+    if (!first) saver.queue('layout', () => api!.putLayout(vid!, JSON.parse(j)));
+  });
 
   function pickPreset() {
     const p = data.presets.find((x) => x.id === presetId);
@@ -141,6 +186,7 @@
 
   <div class="flex min-h-0 flex-1 print:block">
     <aside class="no-print flex w-96 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 text-sm dark:border-zinc-800 dark:bg-zinc-900/40">
+      {#if actions}<VersionBar {init} {actions} />{/if}
       <div role="tablist" aria-label="Left panel" class="m-3 mb-0 flex gap-1 rounded-lg bg-zinc-200 p-1 dark:bg-zinc-800">
         {#each [['layout', 'Layout'], ['data', 'Data']] as const as [id, label] (id)}
           <button
@@ -184,7 +230,7 @@
                 <label class="flex items-center gap-2 font-medium">
                   <input type="checkbox" class="accent-accent-600" bind:checked={photoOn} disabled={!photoSrc} /> Photo
                 </label>
-                {#if !photoSrc}<p class="text-xs text-zinc-500">Add photo: field in data/header.yaml or upload</p>{/if}
+                {#if !photoSrc}<p class="text-xs text-zinc-500">{api ? 'Upload a photo' : 'Add photo: field in data/header.yaml or upload'}</p>{/if}
                 <label class="block text-xs">Upload photo
                   <input type="file" accept="image/*" class="mt-0.5 block w-full text-xs" onchange={upload} />
                 </label>
@@ -222,7 +268,7 @@
           <div role="tabpanel" id="panel-data" aria-labelledby="tab-data">
             {#if photoError}<p role="alert" class="mb-2 rounded-md bg-red-50 px-2 py-1 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{photoError}</p>{/if}
             {#await import('./lib/DataPanel.svelte') then { default: DataPanel }}
-              <DataPanel onData={setData} />
+              <DataPanel onData={setData} {session} onSave={saver ? saveFile : undefined} status={saveStatus} />
             {/await}
           </div>
         {/if}

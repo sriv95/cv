@@ -1,17 +1,4 @@
 <script module lang="ts">
-  import { texts as original } from 'virtual:cv-data';
-  import { openWorkspace, type ParseError, type Workspace } from './parse';
-  import type { DataFile } from './dataset';
-  import type { EditorState } from '@codemirror/state';
-
-  // Session state lives at module level so it survives switching to the Layout tab and back.
-  // Nothing is persisted: a reload starts again from the build-time texts.
-  let session: { ws: Workspace; states: Map<DataFile, EditorState>; active: DataFile; error: ParseError | null } = {
-    ws: openWorkspace(original).ws,
-    states: new Map(),
-    active: 'header',
-    error: null,
-  };
   // Stored editor states outlive the component instance that created them, so their update
   // listener must reach the live instance, not the one captured when the state was made.
   let onDocChanged: (() => void) | undefined;
@@ -25,15 +12,24 @@
   import { yaml } from '@codemirror/lang-yaml';
   import { lintGutter, setDiagnostics } from '@codemirror/lint';
   import { oneDark } from '@codemirror/theme-one-dark';
-  import { DATA_FILES } from './dataset';
-  import { applyEdit } from './parse';
+  import { DATA_FILES, type DataFile } from './dataset';
+  import { openWorkspace, type ParseError } from './parse';
+  import { editAndSave, type SaveStatus } from './autosave';
+  import type { Session } from './session';
   import type { CvData } from './schema';
 
   /**
    * YAML editor for the data files. Valid edits call `onData(next)` (App reconciles selection and
-   * order); invalid ones keep the last valid preview and show the error plus an editor marker.
+   * order) and `onSave(file, text)`; invalid ones are never saved, keep the last valid preview and
+   * show the error plus an editor marker. Without `onSave` (offline) nothing is saved.
    */
-  let { onData }: { onData: (next: CvData) => void } = $props();
+  let { onData, session, onSave, status }: {
+    onData: (next: CvData) => void;
+    session: Session;
+    onSave?: (file: DataFile, text: string) => void;
+    status?: SaveStatus;
+  } = $props();
+  const original = session.original;
 
   let host: HTMLDivElement;
   let view: EditorView | undefined;
@@ -95,7 +91,7 @@
   }
 
   function apply(f: DataFile, text: string) {
-    const res = applyEdit(session.ws, f, text);
+    const res = editAndSave(session.ws, f, text, (file, t) => onSave?.(file, t));
     if (res.ok) {
       session.ws = res.ws;
       session.error = error = null;
@@ -131,7 +127,10 @@
     session.ws = openWorkspace(original).ws;
     session.states.clear();
     session.error = error = null;
-    for (const f of DATA_FILES) dirty[f] = false;
+    for (const f of DATA_FILES) {
+      dirty[f] = false;
+      onSave?.(f, original[f]);
+    }
     onData(openWorkspace(original).data);
     view?.setState(makeState(active, original[active]));
     mark();
@@ -179,10 +178,16 @@
   <div class="min-h-5 text-xs" role="status">
     {#if error}
       <p class="rounded-md bg-red-50 px-2 py-1 text-red-700 dark:bg-red-500/10 dark:text-red-400">
-        {error.file}.yaml{error.line ? `:${error.line}` : ''}: {error.message}
+        {onSave ? 'Not saved: ' : ''}{error.file}.yaml{error.line ? `:${error.line}` : ''}: {error.message}
       </p>
-    {:else}
+    {:else if !onSave}
       <p class="text-green-700 dark:text-green-400">Valid. Preview updated.</p>
+    {:else if status?.state === 'failed'}
+      <p class="rounded-md bg-red-50 px-2 py-1 text-red-700 dark:bg-red-500/10 dark:text-red-400">Not saved: {status.message}</p>
+    {:else if status?.state === 'saving'}
+      <p class="text-zinc-600 dark:text-zinc-400">Saving...</p>
+    {:else}
+      <p class="text-green-700 dark:text-green-400">Saved</p>
     {/if}
   </div>
 
