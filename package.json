@@ -12,6 +12,7 @@
     "verify": "node skills/verify-cv/verify.mjs",
     "verify:photo": "node skills/verify-cv/photo.mjs",
     "verify:overflow": "node skills/verify-cv/overflow.mjs",
+    "verify:edit": "node skills/verify-cv/edit.mjs",
     "verify:server": "node skills/verify-cv/server.mjs"
   },
   "devDependencies": {

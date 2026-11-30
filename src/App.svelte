@@ -41,16 +41,7 @@
   const saver = store.saver;
   let saveStatus = $state<SaveStatus>(store.status);
   let files = $state.raw<FileValues>(init.files);
-  const unsub = store.subscribe((s) => {
-    saveStatus = s.status;
-    files = s.files;
-    if (s.data !== data) setData(s.data);
-  });
   export const flush = () => store.flush();
-  onDestroy(() => {
-    unsub();
-    void store.dispose();
-  });
   let contentH = $state(0);
   let open = $state<Set<string>>(new Set());
   let photoOn = $state(L.photoOn ?? false);
@@ -59,6 +50,16 @@
   // Build-time photo keeps its data URL; a photo: edited later resolves through the image map.
   let dataPhoto = $state<string | undefined>(init.photoUrl);
   let photoError = $state<string | null>(null);
+  // Subscribe only after the state setData touches is declared: subscribe calls back at once, and offline the store's data is a new object.
+  const unsub = store.subscribe((s) => {
+    saveStatus = s.status;
+    files = s.files;
+    if (s.data !== data) setData(s.data);
+  });
+  onDestroy(() => {
+    unsub();
+    void store.dispose();
+  });
   const photoSrc = $derived(uploadUrl ?? dataPhoto);
   async function upload(e: Event) {
     const input = e.currentTarget as HTMLInputElement;

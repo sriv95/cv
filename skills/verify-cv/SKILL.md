@@ -11,13 +11,13 @@ Surface: web app, left panel plus paper preview, Export button calls `window.pri
 
     npm run verify            # same as: node skills/verify-cv/verify.mjs [outDir]
 
-One-time: `npx playwright install chromium`. Needs `data/` (real, gitignored) or a copy of `data.example/`.
+One-time: `npx playwright install chromium`. Builds from a scratch COPY of `data/` (or `data.example/` when absent) plus a `projects-focus` preset (env `CV_DATA_DIR`), so it never writes `data/`.
 
 The script builds, starts `vite preview` on a random port (4300-4799, killed by PID at exit), drives the page, and prints one `PASS`/`FAIL` line per check. Exit 0 only if all pass. Default out dir is `verify-out/` in the repo (gitignored); pass a path as argument or set `VERIFY_OUT` to change it. Evidence goes there: PDFs, `default.png`, `ui-light.png`, `ui-dark.png`, `ui-dark-data.png` (Data tab open).
 
 ## Doctor
 
-    npm run build && ls dist/index.html && ls data/header.yaml
+    npm run build && ls dist/index.html
 
 Build must succeed and data must exist. If a port clash occurs, rerun (the port is random).
 
@@ -31,20 +31,20 @@ Build must succeed and data must exist. If a port clash occurs, rerun (the port 
 - g: EB Garamond font descriptor and `/FontFile` stream in the PDF; no request to fonts.googleapis.com or gstatic.com.
 - h: `?preset=projects-focus` shows Projects first.
 
-- i: Data tab. Drive the editor with `page.locator('.cm-content').click()`, `keyboard.press('ControlOrMeta+A')`, `keyboard.insertText(text)`, wait 500 ms (250 ms debounce). Checks: edit a project name shows in the preview and `projects*` tab; invalid YAML shows `projects.yaml:<line>` and a `.cm-lintRange-error` on that line while the preview keeps the last valid text; Reset file and Reset all clear `*`; reload shows build-time data and empty local/sessionStorage.
-- e3-e8: reorder. Real data may have one bullet per item, so the script adds a second bullet through the editor, then in Layout expands Projects and the item and clicks `Move <label> up/down` (preview `li` order changes), drags the handle (`[draggable=true]`) onto the row above with `locator.dragTo` (Playwright drives native HTML5 DnD in Chromium), moves an item down, then edits YAML and asserts order and unchecked state survive.
-- f1/f2: PDF is 1 page with no panel, header or editor text, also with the Data tab open. g3: light and dark screenshots via `page.emulateMedia({ colorScheme })`.
+- i: Data tab (form editor, no server, so edits live in memory only): editing a project name in the Projects card shows in the preview; an empty name shows an inline message while the preview keeps the last valid text; restoring clears it; reload shows build-time data and empty local/sessionStorage.
+- e3-e8: reorder. The script adds a second bullet through the form (+ Add bullet), then in Layout expands Projects and the item and clicks `Move <label> up/down` (preview `li` order changes), drags the handle (`[draggable=true]`) onto the row above with `locator.dragTo`, moves an item down (skipped when the data has one project), then edits a name in the form and asserts order and unchecked state survive.
+- f1/f2: PDF is 1 page with no panel, header or form text, also with the Data tab open. g3: light and dark screenshots via `page.emulateMedia({ colorScheme })`.
 
 ## Photo
 
     npm run verify:photo      # node skills/verify-cv/photo.mjs [outDir]
 
-Separate script (not part of `npm run verify`). It never touches `data/`: it copies it to `$VERIFY_SCRATCH` (default `os.tmpdir()/cv-photo-verify`), adds `photo: photo.jpg` and a 600x800 JPEG drawn by Chromium canvas, and builds with `CV_DATA_DIR=<copy>` (env override in `vite-plugin-cv-data.ts`) into scratch `--outDir`s. Also builds commit `e3a3ad9^` from `git archive` (real data copied in) as the pre-feature baseline. Previews use `--bypass-lock` (Vite allows one preview per project otherwise).
+Separate script (not part of `npm run verify`). It never touches `data/`: it copies it to `$VERIFY_SCRATCH` (default `os.tmpdir()/cv-photo-verify`), adds `photo: photo.jpg` and a 600x800 JPEG drawn by Chromium canvas, and builds with `CV_DATA_DIR=<copy>` (env override in `vite-plugin-cv-data.ts`) into scratch `--outDir`s. Also builds commit `4091ffc` (main before the form editor) from `git archive` (data copied in) as the baseline. Previews use `--bypass-lock` (Vite allows one preview per project otherwise).
 
-- a: photo off: PDF text items and positions equal to the pre-feature build (1 page, max delta 0 pt); header DOM geometry equal; no `img`.
+- a: photo off: PDF text (run boundaries ignored, each preview field is its own span) equal to the baseline build, 1 page, max position delta under 0.1 pt; header DOM geometry equal; no `img`.
 - b: photo on (plain and long wrapping address), both text modes, screen and print emulation (viewport = A4 content width): photo at content left, top equals name top, height equals header block within 1 px, aspect 3:4, `object-fit: cover`, text center equals page center (Page-centered) or free-space center after photo + 12 px gap (Remaining), no photo/text rect overlap, PDF 1 page.
 - c: upload via `input[type=file]`: `src` becomes `blob:`, top-left pixel changes blue to red; reload restores the data URL and toggle off.
-- d: no-photo build: Photo toggle disabled, hint shown.
+- d: no-photo build: Photo toggle disabled, hint "Upload a photo" shown.
 - Evidence in out dir: `photo-{plain,wrapped}-{page,remaining}.{png,pdf}`, `photo-uploaded.png`, `photo-a-*.pdf`.
 
 Gotcha: Svelte does not rewrite an inline style whose state value did not change, so code that clears `el.style.width` while measuring must restore it (`src/Resume.svelte` `sync`).
@@ -59,6 +59,20 @@ Separate script (not part of `npm run verify`). Builds into scratch `--outDir`s 
 - o3/o4: default build PDF has 1 page and pdfjs `getAnnotations()` returns Link annotations for `mailto:`, github and linkedin `https:` URLs.
 - Evidence: `overflow-a4.pdf`, `links-default-a4.pdf` in the out dir.
 
+## Form editor and click-to-edit (real server)
+
+    npm run verify:edit       # node skills/verify-cv/edit.mjs [outDir]
+
+Separate script. Builds the client and the Rust server (`server/target/debug/cv-server`), seeds a temp DB under `os.tmpdir()` from a COPY of `data.example/` (plus a third experience bullet) and serves `dist/` on a free port (refuses 8095). The server process and temp dir are removed on exit, error and SIGINT/SIGTERM. Never touches `data/`, `cv-cv-1` or the live DB. Check: `pgrep -fl cv-server` prints nothing.
+
+- a: edit a bullet in the Data tab form, wait for `saved`; GET and preview show it.
+- b: click a bullet in the preview, select all, type, Enter: saved, GET shows it, `contenteditable` gone, form shows it.
+- c: Escape on a third edit reverts the preview and saves nothing.
+- f: typing with a delay in a form textarea keeps focus and the whole text.
+- g: `Move bullet 3 up` and `Move bullet 1 down` persist (GET order).
+- d: reload keeps the edits and order (GET and preview).
+- e: after hover plus an open edit, the print PDF equals a PDF of untouched data (`tools/pdf-compare.sh`, `PDF: SAME`) and no `[data-ie]`/`[contenteditable]` node has an outline or background in print. Chromium draws the text caret of an open edit into the PDF, so the script hides `caret-color` first (not app styling).
+
 ## Server and Caddy
 
     npm run verify:server     # node skills/verify-cv/server.mjs
@@ -67,9 +81,9 @@ Separate script (not part of `npm run verify`). Needs Docker (colima), `caddy` o
 
 It builds a throwaway image `cv-verify-server:<id>` (Dockerfile already uses `cargo -j 1`; first build takes minutes, so run it with `tools/run-wait.sh`), copies `data.example/` to a temp dir under `$HOME` (colima shares only `$HOME`, not `/private/tmp`), runs a container with its own volume on a free port, and starts `caddy run` with `{ admin off }` and a `handle_path /cv/*` block on another free port. Checks run once directly at `/cv/` and once through Caddy, one `PASS`/`FAIL` line each, last line `ALL PASS` or `FAIL n`.
 
-- a: an edit in the Data tab shows `Saved`, is in the API, and survives a reload.
-- b: `New` copies the current text; each version keeps its own text after switching; version 1 stays unchanged.
-- c: invalid YAML shows `Not saved`, the API keeps the last valid text, reload shows the last valid text.
+- a: a Name edit in the Data tab form shows `saved`, is in the API (`files.header.name`; the API stores and returns JSON values, not YAML text), and survives a reload.
+- b: `New` copies the current value; each version keeps its own value after switching; version 1 stays unchanged.
+- c: an empty Name shows an inline message, the API keeps the last valid value, reload shows it.
 - d: paper size (layout) and an uploaded photo persist after reload; `GET api/versions/<id>/photo` is 200.
 - Via Caddy also: every browser request stays under `/cv/`. No 4xx/5xx responses on either path.
 

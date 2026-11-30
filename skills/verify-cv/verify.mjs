@@ -4,7 +4,8 @@
 // Playwright (Chromium), prints one PASS/FAIL line per check. Exit 1 on any FAIL.
 // Needs data/ (real or data.example copied) and `npx playwright install chromium` once.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
@@ -32,7 +33,14 @@ async function readPdf(file) {
 }
 
 console.log('build...');
-const b = spawnSync('npm', ['run', 'build'], { cwd: root, encoding: 'utf8' });
+// Build from a scratch COPY of data/ (or data.example/) plus a projects-focus preset, so the run never reads or writes real data.
+const scratch = mkdtempSync(path.join(os.tmpdir(), 'cv-verify-data-'));
+process.on('exit', () => rmSync(scratch, { recursive: true, force: true }));
+cpSync(existsSync(path.join(root, 'data')) ? path.join(root, 'data') : path.join(root, 'data.example'), scratch, { recursive: true, dereference: true });
+const presetsFile = path.join(scratch, 'presets.yaml');
+if (!/id:\s*projects-focus/.test(readFileSync(presetsFile, 'utf8')))
+  writeFileSync(presetsFile, readFileSync(presetsFile, 'utf8').replace(/\s*$/, '\n') + '  - id: projects-focus\n    name: Projects focus\n    order: [projects, education, skills, experience]\n');
+const b = spawnSync('npm', ['run', 'build'], { cwd: root, encoding: 'utf8', env: { ...process.env, CV_DATA_DIR: scratch } });
 if (b.status !== 0) { console.log(b.stdout + b.stderr); process.exit(2); }
 const port = 4300 + Math.floor(Math.random() * 500);
 const srv = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], { cwd: root, stdio: 'pipe', detached: true, env: { ...process.env, CV_SERVER: 'http://127.0.0.1:1' } });
@@ -115,11 +123,11 @@ try {
   // f. header
   const hdr = await page.evaluate(() => {
     const h1 = document.querySelector('.page h1'); const p = h1.nextElementSibling;
-    return { h1: getComputedStyle(h1).textAlign, p: getComputedStyle(p).textAlign, parts: [...p.querySelectorAll('span:not(.px-1)')].map((s) => s.textContent) };
+    return { h1: getComputedStyle(h1).textAlign, p: getComputedStyle(p).textAlign, parts: [...p.querySelectorAll(':scope > span:not(.px-1)')].map((s) => s.textContent) };
   });
   const gh = hdr.parts.find((x) => /github/i.test(x)); const li = hdr.parts.findIndex((x) => /linkedin/i.test(x));
   const ord = [hdr.parts[0], hdr.parts.findIndex((x) => x.includes('@')), hdr.parts.findIndex((x) => /github/i.test(x)), li];
-  check('f header centered, order, github text', hdr.h1 === 'center' && hdr.p === 'center' && hdr.parts.findIndex((x) => x.includes('@')) === 1 && hdr.parts.findIndex((x) => /github/i.test(x)) === 2 && li === 3 && gh === 'github.com/sriv95', JSON.stringify(hdr.parts));
+  check('f header centered, order, github text', hdr.h1 === 'center' && hdr.p === 'center' && hdr.parts.findIndex((x) => x.includes('@')) === 1 && hdr.parts.findIndex((x) => /github/i.test(x)) === 2 && li === 3 && /^github\.com\/\S+$/.test(gh), JSON.stringify(hdr.parts));
 
   // h. preset
   await open('?preset=projects-focus');
@@ -128,63 +136,39 @@ try {
   check('h projects-focus puts Projects first', /^projects$/i.test(first), first);
   check('a4 meter == pdf pages (projects-focus)', pm.pages === pp.pages, `${pm.pct}, meter ${pm.pages}, pdf ${pp.pages}`);
 
-  // i. Data tab (YAML editor) and reorder. State is per page load: nothing persists.
-  const projText = readFileSync(path.join(root, 'data/projects.yaml'), 'utf8');
+  // i. Data tab (form editor). No server here, so edits live in memory only: nothing persists across a reload.
+  const projText = readFileSync(path.join(scratch, 'projects.yaml'), 'utf8');
   const firstProj = /^\s+name:\s*(.+)$/m.exec(projText)[1].trim();
   const cell = (t) => page.locator('.page').innerText().then((x) => x.includes(t));
   const dataTab = () => page.getByRole('tab', { name: 'Data', exact: true }).click();
   const layoutTab = () => page.getByRole('tab', { name: 'Layout', exact: true }).click();
   const sub = (f) => page.locator(`#data-tab-${f}`);
-  const status = () => page.getByRole('status').innerText();
-  const setEditor = async (text) => {
-    await page.locator('.cm-content').click();
-    await page.keyboard.press('ControlOrMeta+A');
-    await page.keyboard.insertText(text);
-    await page.waitForTimeout(500);
-  };
-  const names = () => page.evaluate(() => [...document.querySelectorAll('.page section')].find((x) => /project/i.test(x.querySelector('h2').textContent)).querySelectorAll('b') && [...[...document.querySelectorAll('.page section')].find((x) => /project/i.test(x.querySelector('h2').textContent)).querySelectorAll('b')].map((b) => b.textContent));
+  const openCard = async () => { const d = page.locator('[role=tabpanel] details').first(); if (!(await d.evaluate((x) => x.open))) await d.locator('summary').click(); };
+  const names = () => page.evaluate(() => [...[...document.querySelectorAll('.page section')].find((x) => /project/i.test(x.querySelector('h2').textContent)).querySelectorAll('b')].map((b) => b.textContent));
   await open();
   await dataTab();
-  await sub('projects').click();
-  const edited = projText.replace(/^(\s+name:\s*).+$/m, '$1Edited Name ZQ');
-  await setEditor(edited);
-  check('i1 edit project name -> preview updates, projects tab shows *', (await cell('Edited Name ZQ')) && /\*$/.test((await sub('projects').innerText()).trim()), (await sub('projects').innerText()).trim());
+  await sub('projects').click(); await openCard();
+  const nameField = page.getByLabel('Name', { exact: true }).first();
+  await nameField.fill('Edited Name ZQ');
+  check('i1 edit project name in form -> preview updates', await cell('Edited Name ZQ'));
 
-  const broken = edited.replace(/^(\s+stack:\s*).+$/m, '$1[Rust');
-  await setEditor(broken);
-  const msg = await status();
-  const errLine = +(/projects\.yaml:(\d+)/.exec(msg)?.[1] ?? 0);
-  const markLine = await page.evaluate(() => {
-    const r = document.querySelector('.cm-lintRange-error');
-    if (!r) return 0;
-    const line = r.closest('.cm-line');
-    return [...document.querySelectorAll('.cm-line')].indexOf(line) + 1;
-  });
-  check('i2a invalid YAML shows error message with line number', errLine > 0, msg);
-  check('i2b error marker sits on that line', markLine > 0 && markLine === errLine, `marker line ${markLine}, message line ${errLine}`);
-  check('i2c preview keeps last valid content', await cell('Edited Name ZQ'));
+  await nameField.fill('');
+  const msgs = await page.locator('[role=tabpanel] [role=alert]').allInnerTexts();
+  check('i2a empty name shows an inline message', msgs.length > 0 && msgs[0].trim().length > 0, msgs.join(' | '));
+  check('i2b preview keeps last valid content', (await cell('Edited Name ZQ')) && (await nameField.inputValue()) === '');
+  await nameField.fill(firstProj);
+  check('i3 restoring the name clears the message and updates the preview', (await cell(firstProj)) && !(await cell('Edited Name ZQ')) && (await page.locator('[role=tabpanel] [role=alert]').count()) === 0);
 
-  await page.getByRole('button', { name: 'Reset file' }).click();
-  await page.waitForTimeout(400);
-  check('i3a Reset file restores build-time name, clears *', (await cell(firstProj)) && !(await cell('Edited Name ZQ')) && !/\*/.test(await sub('projects').innerText()) && /Valid/.test(await status()), firstProj);
-  await setEditor(edited);
-  await sub('header').click(); await sub('projects').click();
-  const wasDirty = /\*/.test(await sub('projects').innerText());
-  await page.getByRole('button', { name: 'Reset all' }).click();
-  await page.waitForTimeout(300);
-  const stars = (await page.locator('[id^=data-tab-]').allInnerTexts()).filter((t) => t.includes('*'));
-  check('i3b Reset all restores everything', wasDirty && (await cell(firstProj)) && !(await cell('Edited Name ZQ')) && stars.length === 0);
-
-  await setEditor(edited);
+  await nameField.fill('Edited Name ZQ');
   await open();
   const store = await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)]);
   check('i4 reload shows build-time data, nothing persisted (only cv.version id allowed)', (await cell(firstProj)) && !(await cell('Edited Name ZQ')) && store[0].filter((k) => k !== 'cv.version').length === 0 && store[1].length === 0, JSON.stringify(store));
 
-  // reorder: add a second bullet to the first project via the editor, then move things
-  await dataTab(); await sub('projects').click();
-  const id1 = /^\s+- id:\s*(\S+)/m.exec(projText)[1];
-  const withBullet = projText.replace(/^(\s+)(- id: \S+-1\n\s+text:.*\n)/m, (m, ind, rest) => `${m}${ind}- id: ${id1}-zz\n${ind}  text: "Second bullet ZQZQ"\n`);
-  await setEditor(withBullet);
+  // reorder: add a second bullet to the first project through the form, then move things
+  await dataTab(); await sub('projects').click(); await openCard();
+  const nb = await page.locator('[role=tabpanel] details').first().locator('textarea').count();
+  await page.locator('[role=tabpanel] details').first().getByRole('button', { name: '+ Add bullet' }).click();
+  await page.locator('[role=tabpanel] details').first().locator('textarea').nth(nb).fill('Second bullet ZQZQ');
   check('e3 added bullet shows in preview', await cell('Second bullet ZQZQ'));
   await layoutTab();
   await page.getByRole('button', { name: /^Expand Projects$/ }).click();
@@ -210,33 +194,33 @@ try {
 
   // move an item within the section
   const before = await names();
-  await page.getByRole('button', { name: `Move ${firstProj} down` }).click();
-  const after = await names();
-  check('e6 item move down changes preview order', before.indexOf(firstProj) === 0 && after.indexOf(firstProj) === 1, `${before.slice(0, 3)} -> ${after.slice(0, 3)}`);
+  if (before.length < 2) console.log('INFO e6 skipped: only one project in the data');
+  else {
+    await page.getByRole('button', { name: `Move ${firstProj} down` }).click();
+    const after = await names();
+    check('e6 item move down changes preview order', before.indexOf(firstProj) === 0 && after.indexOf(firstProj) === 1, `${before.slice(0, 3)} -> ${after.slice(0, 3)}`);
+  }
 
-  // selection and order survive a valid YAML edit
-  const other = /name:\s*(.+)/g;
-  const second = [...projText.matchAll(other)].map((m) => m[1].trim())[1];
-  await page.locator('aside label', { hasText: second }).first().locator('input').uncheck();
+  // selection and order survive a valid form edit
+  const second = [...projText.matchAll(/name:\s*(.+)/g)].map((m) => m[1].trim())[1];
+  if (second) await page.locator('aside label', { hasText: second }).first().locator('input').uncheck();
   const orderPre = await names();
-  await dataTab(); await sub('projects').click();
-  await setEditor(withBullet.replace(/^(\s+name:\s*).+$/m, '$1Renamed Survivor'));
-  const orderPost = await names(); const st7 = await status();
-  const secondGone = !(await cell(second));
+  await dataTab(); await sub('projects').click(); await openCard();
+  await page.getByLabel('Name', { exact: true }).first().fill('Renamed Survivor');
+  const orderPost = await names();
   const exp = orderPre.map((n) => (n === firstProj ? 'Renamed Survivor' : n));
-  check('e7 order and selection survive valid YAML edit', secondGone && JSON.stringify(orderPost) === JSON.stringify(exp), `${orderPre} -> ${orderPost}`);
+  check('e7 order and selection survive a valid form edit', (!second || !(await cell(second))) && JSON.stringify(orderPost) === JSON.stringify(exp), `${orderPre} -> ${orderPost}`);
   await layoutTab();
-  const stillOff = !(await page.locator('aside label', { hasText: second }).first().locator('input').isChecked());
-  check('e8 unchecked item stays unchecked in panel', stillOff);
+  if (second) check('e8 unchecked item stays unchecked in panel', !(await page.locator('aside label', { hasText: second }).first().locator('input').isChecked()));
 
   // f. default-state PDF has no panel/header/editor text (Data tab open too)
   await open();
-  const noUi = /CV generator|Export PDF|Reset file|Reset all|Valid\. Preview|Layout|Data files|Preview updated/;
+  const noUi = /CV generator|Export PDF|Add bullet|Layout|Data files|saved/;
   const pf = await pdf('default-state.pdf');
   check('f1 default PDF 1 page, no panel/header text', pf.pages === 1 && !noUi.test(pf.text), `${pf.pages} pages`);
-  await dataTab(); await sub('projects').click();
+  await dataTab(); await sub('projects').click(); await openCard();
   const pf2 = await pdf('data-tab-open.pdf');
-  check('f2 PDF with Data tab open: 1 page, no editor text', pf2.pages === 1 && !noUi.test(pf2.text) && !/title: Projects|bullets:/.test(pf2.text), `${pf2.pages} pages`);
+  check('f2 PDF with Data tab open: 1 page, no editor text', pf2.pages === 1 && !noUi.test(pf2.text) && !/Section title|Delete bullet/.test(pf2.text), `${pf2.pages} pages`);
 
   // g. screenshots, light and dark
   await open();

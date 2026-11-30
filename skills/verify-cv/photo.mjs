@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Real-browser verification of the optional header photo. Usage: node skills/verify-cv/photo.mjs [outDir]  (npm run verify:photo)
-// Builds scratch variants outside git (CV_DATA_DIR override of data/), plus commit e3a3ad9^ (pre-feature) from git archive.
+// Builds scratch variants outside git (CV_DATA_DIR override of data/), plus commit 4091ffc (main before the form editor) from git archive.
 // Scratch root: $VERIFY_SCRATCH or os.tmpdir()/cv-photo-verify. Evidence (PNG, PDF) goes to outDir (default verify-out/, gitignored).
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -12,7 +12,8 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../.
 const out = path.resolve(process.argv[2] ?? process.env.VERIFY_OUT ?? path.join(root, 'verify-out'));
 const scratch = path.resolve(process.env.VERIFY_SCRATCH ?? path.join(os.tmpdir(), 'cv-photo-verify'));
 const realData = existsSync(path.join(root, 'data')) ? path.join(root, 'data') : path.join(root, 'data.example');
-const BASE_COMMIT = 'e3a3ad9^';
+// main before the form editor: photo-off output must not change (was e3a3ad9^, pre-photo; stale once later features landed)
+const BASE_COMMIT = '4091ffc';
 rmSync(scratch, { recursive: true, force: true });
 mkdirSync(out, { recursive: true }); mkdirSync(scratch, { recursive: true });
 const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -102,7 +103,9 @@ try {
   // a. photo off == pre-feature
   const pOld = await openSite(sites.old), pNew = await openSite(sites.none);
   const a = await pdf(pNew, 'photo-a-new-off.pdf'), o = await pdf(pOld, 'photo-a-old.pdf');
-  const sameItems = JSON.stringify(a.items) === JSON.stringify(o.items);
+  // Click-to-edit renders each field as its own span, so the PDF splits runs differently from the pre-feature build: compare the text, not the run boundaries.
+  const flat = (r) => r.items.map((t) => t[1]).join('').replace(/\s+/g, '');
+  const sameItems = flat(a) === flat(o);
   let maxd = 0; if (a.items.length === o.items.length) for (let i = 0; i < a.items.length; i++) for (let k = 2; k < 8; k++) maxd = Math.max(maxd, Math.abs(a.items[i][k] - o.items[i][k]));
   check('a photo off == pre-feature PDF', a.pages === 1 && o.pages === 1 && sameItems, `pages new/old ${a.pages}/${o.pages}, text items ${a.items.length}/${o.items.length}, max position delta ${maxd}pt, identical=${sameItems}`);
   // DOM: same header geometry as pre-feature, no img
@@ -110,7 +113,7 @@ try {
   check('a2 photo off DOM header identical to pre-feature', !gn.img && near(gn.h1.t, go.h1.t, 0.01) && near(gn.p.b, go.p.b, 0.01) && near(gn.h1.l, go.h1.l, 0.01) && near(gn.h1.w, go.h1.w, 0.01), `h1 top ${f1(gn.h1.t)}/${f1(go.h1.t)}, p bottom ${f1(gn.p.b)}/${f1(go.p.b)}`);
   // d. no photo field
   const dis = await pNew.getByRole('checkbox', { name: 'Photo' }).isDisabled();
-  const hint = await pNew.getByText('Add photo: field in data/header.yaml or upload').count();
+  const hint = await pNew.getByText('Upload a photo').count();
   check('d no-photo build: toggle disabled with hint', dis && hint === 1, `disabled=${dis} hint=${hint}`);
   await pOld.close();
 

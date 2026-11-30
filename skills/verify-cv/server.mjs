@@ -61,22 +61,22 @@ async function checks(tag, base) {
   const api = async (p) => (await ctx.request.get(base + p)).json();
   const openData = async (file = 'header') => { await page.click('#tab-data'); await page.click(`#data-tab-${file}`); };
   const reload = async () => { await page.reload(); await page.waitForSelector('[aria-label="Version"]'); };
-  const editorText = async () => (await page.locator('.cm-content').innerText()).replace(/ /g, ' ');
-  const typeIn = async (t) => { await page.locator('.cm-content').click(); await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.insertText(t); };
+  const nameField = () => page.getByLabel('Name', { exact: true });
+  const nameValue = async () => nameField().inputValue();
+  const setName = async (t) => { await nameField().fill(t); };
   const status = () => page.locator('[role=status]').innerText();
-  const waitSaved = () => page.waitForFunction(() => document.querySelector('[role=status]')?.textContent?.trim() === 'Saved', null, { timeout: 8000 }).catch(() => {});
+  const waitSaved = () => page.waitForFunction(() => document.querySelector('[role=status]')?.textContent?.includes('saved'), null, { timeout: 8000 }).catch(() => {});
   const first = (await api('api/versions'))[0];
   await page.goto(base); await page.waitForSelector('[aria-label="Version"]'); await openData();
-  await page.waitForSelector('.cm-content');
-  const orig = (await api(`api/versions/${first.id}`)).files.header;
+  await nameField().waitFor();
+  const hdrName = async (id) => (await api(`api/versions/${id}`)).files.header.name;
 
-  // (a) edit persists after reload
-  const ea = orig.replace(/^name:.*/m, `name: Edit${tag}One`);
-  await typeIn(ea); await sleep(1500); await waitSaved();
-  ok(tag, 'a saved-shown', (await status()).includes('Saved'));
-  ok(tag, 'a api-has-edit', (await api(`api/versions/${first.id}`)).files.header === ea);
+  // (a) edit persists after reload (files are JSON values: files.header is an object)
+  await setName(`Edit${tag}One`); await sleep(1500); await waitSaved();
+  ok(tag, 'a saved-shown', (await status()).includes('saved'));
+  ok(tag, 'a api-has-edit', (await hdrName(first.id)) === `Edit${tag}One`);
   await reload(); await openData();
-  ok(tag, 'a persists-after-reload', (await editorText()).includes(`Edit${tag}One`));
+  ok(tag, 'a persists-after-reload', (await nameValue()) === `Edit${tag}One`);
 
   // (b) version copy keeps its own text
   dlg = `v2${tag}`;
@@ -85,27 +85,24 @@ async function checks(tag, base) {
   ok(tag, 'b created', !!v2);
   if (!v2) return;
   await openData();
-  ok(tag, 'b copy-has-text', (await editorText()).includes(`Edit${tag}One`));
-  const e2 = orig.replace(/^name:.*/m, `name: Edit${tag}Two`);
-  await typeIn(e2); await sleep(1500); await waitSaved();
-  ok(tag, 'b v2-api', (await api(`api/versions/${v2.id}`)).files.header === e2);
+  ok(tag, 'b copy-has-text', (await nameValue()) === `Edit${tag}One`);
+  await setName(`Edit${tag}Two`); await sleep(1500); await waitSaved();
+  ok(tag, 'b v2-api', (await hdrName(v2.id)) === `Edit${tag}Two`);
   const sw = async (vid) => { await page.selectOption('[aria-label="Version"]', String(vid)); await sleep(1200); await openData(); };
-  await sw(first.id); const t1 = await editorText();
-  await sw(v2.id); const t2 = await editorText();
-  await sw(first.id); const t3 = await editorText();
-  ok(tag, 'b switch-keeps-text', t1.includes(`Edit${tag}One`) && !t1.includes(`Edit${tag}Two`) && t2.includes(`Edit${tag}Two`) && !t2.includes(`Edit${tag}One`) && t3 === t1);
-  ok(tag, 'b v1-api-unchanged', (await api(`api/versions/${first.id}`)).files.header === ea);
+  await sw(first.id); const t1 = await nameValue();
+  await sw(v2.id); const t2 = await nameValue();
+  await sw(first.id); const t3 = await nameValue();
+  ok(tag, 'b switch-keeps-text', t1 === `Edit${tag}One` && t2 === `Edit${tag}Two` && t3 === t1);
+  ok(tag, 'b v1-api-unchanged', (await hdrName(first.id)) === `Edit${tag}One`);
 
-  // (c) invalid YAML is not saved
+  // (c) invalid input (empty name) is not saved
   await sw(v2.id);
-  const before = (await api(`api/versions/${v2.id}`)).files.header;
-  await typeIn('name: [unclosed\n  bad: : :'); await sleep(1500);
-  const st = await status();
-  ok(tag, 'c shows-not-saved', st.includes('Not saved'), st.slice(0, 40).replace(/\s+/g, ' '));
-  ok(tag, 'c api-unchanged', (await api(`api/versions/${v2.id}`)).files.header === before);
+  await setName(''); await sleep(1500);
+  const alerts = await page.locator('[role=tabpanel] [role=alert]').allInnerTexts();
+  ok(tag, 'c shows-inline-message', alerts.length > 0 && alerts[0].trim().length > 0, alerts.join('|').slice(0, 60));
+  ok(tag, 'c api-unchanged', (await hdrName(v2.id)) === `Edit${tag}Two`);
   await reload(); await openData();
-  const rt = await editorText();
-  ok(tag, 'c reload-last-valid', rt.includes(`Edit${tag}Two`) && !rt.includes('unclosed'));
+  ok(tag, 'c reload-last-valid', (await nameValue()) === `Edit${tag}Two`);
 
   // (d) layout and photo persist
   await page.click('#tab-layout');
@@ -134,7 +131,7 @@ async function main() {
   // seed copy under $HOME (colima does not share os.tmpdir())
   seed = mkdtempSync(path.join(os.homedir(), '.cv-verify-'));
   cpSync(path.join(root, 'data.example'), seed, { recursive: true });
-  // 1x1 png used for the photo upload (kept in the seed dir, which is deleted at exit; app ignores non-yaml files)
+  // 1x1 png used for the photo upload (kept in the seed dir, which is deleted at exit; server seeds only the yaml files)
   writeFileSync(path.join(seed, 'p.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
 
   console.log(`build ${image} (cargo -j 1 in Dockerfile)`);
