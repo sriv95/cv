@@ -59,6 +59,22 @@ Separate script (not part of `npm run verify`). Builds into scratch `--outDir`s 
 - o3/o4: default build PDF has 1 page and pdfjs `getAnnotations()` returns Link annotations for `mailto:`, github and linkedin `https:` URLs.
 - Evidence: `overflow-a4.pdf`, `links-default-a4.pdf` in the out dir.
 
+## Server and Caddy
+
+    npm run verify:server     # node skills/verify-cv/server.mjs
+
+Separate script (not part of `npm run verify`). Needs Docker (colima), `caddy` on PATH and Playwright Chromium. It never touches `data/`, `cv-server:dev`, the live container, volume `cv-db`, port 8095 or the Homebrew Caddy.
+
+It builds a throwaway image `cv-verify-server:<id>` (Dockerfile already uses `cargo -j 1`; first build takes minutes, so run it with `tools/run-wait.sh`), copies `data.example/` to a temp dir under `$HOME` (colima shares only `$HOME`, not `/private/tmp`), runs a container with its own volume on a free port, and starts `caddy run` with `{ admin off }` and a `handle_path /cv/*` block on another free port. Checks run once directly at `/cv/` and once through Caddy, one `PASS`/`FAIL` line each, last line `ALL PASS` or `FAIL n`.
+
+- a: an edit in the Data tab shows `Saved`, is in the API, and survives a reload.
+- b: `New` copies the current text; each version keeps its own text after switching; version 1 stays unchanged.
+- c: invalid YAML shows `Not saved`, the API keeps the last valid text, reload shows the last valid text.
+- d: paper size (layout) and an uploaded photo persist after reload; `GET api/versions/<id>/photo` is 200.
+- Via Caddy also: every browser request stays under `/cv/`. No 4xx/5xx responses on either path.
+
+Cleanup runs on exit, error and SIGINT/SIGTERM: container, volume, image tag, Caddy and the seed dir. Check: `docker ps -a`, `docker volume ls`, `docker images` show no `cvverify` names and `pgrep -fl caddy` shows only the Homebrew one. `CV_VERIFY_KEEP=1` skips cleanup (debug only; remove by hand).
+
 ## Gotchas
 
 - `pdftotext`, `pdfinfo`, `pdffonts` may be missing; the script uses `pdfjs-dist` and scans the PDF bytes for `/FontName`.
