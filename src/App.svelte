@@ -1,6 +1,9 @@
 <script lang="ts">
   import { images } from 'virtual:cv-data';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
+  import type { DataFile } from './lib/dataset';
+  import type { Path } from './lib/store';
+  import { dataPathAttr, revealIds } from './lib/dataTree';
   import type { Api } from './lib/api';
   import type { SaveStatus } from './lib/autosave';
   import { createCvStore } from './lib/store';
@@ -45,6 +48,26 @@
   let contentH = $state(0);
   /** Expanded Data-tree ids (section ids, item ids, 'header'); stage 2 adds to it to reveal a field. */
   let open = $state.raw<Set<string>>(new Set());
+  /** Preview click -> show that field in the Data tab (no focus change: the caret stays in the preview). */
+  async function reveal(file: DataFile, path: Path) {
+    tab = 'data';
+    open = new Set([...open, ...revealIds(file, path, files)]);
+    const sel = `[data-path="${dataPathAttr(file, path)}"]`;
+    await tick();
+    for (let i = 0; i < 30; i++) { // the Data panel is lazy-loaded: wait for the node
+      const el = document.querySelector<HTMLElement>(sel);
+      if (el) {
+        const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+        el.classList.remove('data-flash');
+        void el.offsetWidth;
+        el.classList.add('data-flash');
+        setTimeout(() => el.classList.remove('data-flash'), 1000);
+        return;
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  }
   let photoOn = $state(L.photoOn ?? false);
   let photoMode = $state<TextMode>(L.photoMode ?? 'page');
   let uploadUrl = $state<string | undefined>();
@@ -221,7 +244,7 @@
     <main class="canvas flex-1 overflow-auto bg-zinc-200 p-8 dark:bg-zinc-800 print:overflow-visible print:p-0">
       <div class="page relative mx-auto bg-white shadow-xl ring-1 ring-black/5" style="width:{paper.widthMm}mm;min-height:{paper.heightMm}mm;padding:{MARGIN_MM}mm">
         <div bind:clientHeight={contentH}>
-          <Resume cv={data} edit={(file, path, v) => store.updateAt(file, path, v)} {order} {selected} {contacts} photo={photoOn && photoSrc ? { src: photoSrc, mode: photoMode } : undefined} />
+          <Resume cv={data} {reveal} edit={(file, path, v) => store.updateAt(file, path, v)} {order} {selected} {contacts} photo={photoOn && photoSrc ? { src: photoSrc, mode: photoMode } : undefined} />
         </div>
         <div class="page-end pointer-events-none absolute left-0 right-0 border-t border-dashed border-red-400" style="top:{paper.heightMm - MARGIN_MM}mm" title="End of page 1"></div>
       </div>

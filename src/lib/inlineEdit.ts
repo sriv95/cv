@@ -18,6 +18,8 @@ export interface InlineEditParams {
   enabled?: boolean;
   commit: (text: string) => CommitResult;
   onError?: (message: string, node: HTMLElement) => void;
+  /** Called when editing starts (click), after focus moved into the element. */
+  onBegin?: () => void;
 }
 
 /** The subset of HTMLElement and Event used, so the logic runs without a DOM. */
@@ -52,6 +54,7 @@ export function inlineEdit(node: EditHost, initial: InlineEditParams) {
     node.textContent = p.raw ?? p.display;
     node.setAttribute('contenteditable', 'plaintext-only');
     node.focus();
+    p.onBegin?.();
   }
 
   function finish(save: boolean) {

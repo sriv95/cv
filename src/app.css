@@ -18,6 +18,10 @@
   --font-serif: 'EB Garamond', Garamond, 'Times New Roman', serif;
 }
 
+@keyframes data-flash { from { background-color: rgb(250 204 21 / 0.6); } to { background-color: transparent; } }
+.data-flash { animation: data-flash 1s ease-out; }
+@media (prefers-reduced-motion: reduce) { .data-flash { animation-duration: 0.01s; } }
+
 @media print {
   html, body { background: #fff; }
   .canvas { background: #fff !important; padding: 0 !important; overflow: visible !important; }

@@ -13,4 +13,10 @@ describe('dataTree', () => {
     expect(revealIds('experience', ['title'], files)).toEqual(['experience']);
     expect(revealIds('header', ['name'], files)).toEqual(['header']);
   });
+  it('maps a preview click (file, path) to the Data-tab node and ids to open', () => {
+    const path = ['items', 0, 'bullets', 2, 'text'] as const;
+    expect(dataPathAttr('experience', path)).toBe('experience:items.0.bullets.2.text');
+    expect(revealIds('experience', path, files)).toEqual(['experience', 'a']);
+    expect(dataPathAttr('header', ['name'])).toBe('header:name');
+  });
 });

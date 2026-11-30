@@ -7,7 +7,7 @@
   import type { Mutation, Path } from './lib/store';
   import { converge, photoWidth, textBox, type TextMode } from './lib/photo';
 
-  let { cv, order, selected, contacts, photo, edit }: {
+  let { cv, order, selected, contacts, photo, edit, reveal }: {
     cv: CvData;
     order: OrderState;
     selected: ReadonlySet<string>;
@@ -16,6 +16,8 @@
     photo?: { src: string; mode: TextMode };
     /** Commits an edit to the data store (`store.updateAt`). Unset = read-only preview, no edit markers. */
     edit?: (file: DataFile, path: Path, value: unknown) => Mutation;
+    /** Called when a field's inline edit starts: App shows the matching Data-tab field. */
+    reveal?: (file: DataFile, path: Path) => void;
   } = $props();
 
   let err = $state<{ msg: string; top: number; left: number } | null>(null);
@@ -31,6 +33,7 @@
     return {
       display, raw, enabled: !!edit,
       onError: showError,
+      onBegin: () => reveal?.(file, path),
       commit: (t): CommitResult => {
         const r = edit!(file, path, conv ? conv(t) : t);
         return r.ok ? { ok: true } : { ok: false, message: r.error.message };
