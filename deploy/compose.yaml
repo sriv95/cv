@@ -10,7 +10,7 @@ services:
       - "127.0.0.1:8095:8095"
     volumes:
       - cv-db:/data
-      - ../data:/seed:ro
+      - ${CV_SEED_DIR:-../data}:/seed:ro
     healthcheck:
       test: ["CMD", "/cv-server", "healthcheck"]
       interval: 30s
