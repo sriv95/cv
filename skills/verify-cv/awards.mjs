@@ -126,9 +126,15 @@ async function main() {
   ok('projects entry in PDF', p1.text.includes('Example App | TypeScript, Svelte'));
 
   // c: Data tab Awards form
-  await page.click('#tab-data'); await page.click('#data-tab-awards');
-  const d = page.locator('details').first();
-  if (!(await d.evaluate((e) => e.open))) await d.locator('summary').click();
+  const openAward = async (n, title) => {
+    await page.click('#tab-data');
+    for (const l of ['Awards', title]) {
+      const b = page.getByRole('button', { name: new RegExp(`^Expand ${l}`) }).first();
+      if ((await b.getAttribute('aria-expanded')) === 'false') await b.click();
+    }
+    return page.locator(`[data-path="awards:items.${n}"]`);
+  };
+  const d = await openAward(0, 'Full Award');
   const fill = async (label, val, exact = true) => { await d.getByLabel(label, { exact }).first().fill(val); await savedSel(); await sleep(250); };
   await fill('Name', 'Edited Award'); await fill('Description', 'Edited Org'); await fill('Date', '2025');
   await d.getByLabel('Bullet 1', { exact: true }).fill('Edited bullet one'); await savedSel(); await sleep(400);
@@ -139,8 +145,7 @@ async function main() {
   await load();
   e1 = (await entries('Awards'))[0];
   ok('c reload persists + renders', e1.text.startsWith('Edited Award | Edited Org 2025') && e1.text.includes('Edited bullet one'), e1.text);
-  await page.click('#tab-data'); await page.click('#data-tab-awards');
-  const d2 = page.locator('details').first(); if (!(await d2.evaluate((e) => e.open))) await d2.locator('summary').click();
+  const d2 = await openAward(0, 'Edited Award');
   ok('c form shows persisted values', (await d2.getByLabel('Description', { exact: true }).first().inputValue()) === 'Edited Org' && (await d2.getByLabel('Name', { exact: true }).first().inputValue()) === 'Edited Award');
   // clearing description removes " | "
   await d2.getByLabel('Description', { exact: true }).first().fill(''); await savedSel(); await sleep(400);
@@ -151,7 +156,7 @@ async function main() {
   const pr2 = (await entries('Projects'))[0];
   ok('projects entry unchanged', pr2.text === prBefore && pr2.skel === pr[0].skel, pr2.text);
   // d: add a bullet to the award that has no bullets key
-  const d3 = page.locator('details').nth(1); if (!(await d3.evaluate((e) => e.open))) await d3.locator('summary').click();
+  const d3 = await openAward(1, 'Plain Award');
   await d3.getByRole('button', { name: '+ Add bullet' }).click(); await sleep(300);
   const alertTxt = await d3.locator('[role=alert]').allInnerTexts();
   ok('d add bullet to award without bullets: no error', alertTxt.length === 0, alertTxt.join(' | '));

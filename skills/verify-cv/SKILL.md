@@ -32,14 +32,14 @@ Build must succeed and data must exist. If a port clash occurs, rerun (the port 
 - h: `?preset=projects-focus` shows Projects first.
 
 - i: Data tab (form editor, no server, so edits live in memory only): editing a project name in the Projects card shows in the preview; an empty name shows an inline message while the preview keeps the last valid text; restoring clears it; reload shows build-time data and empty local/sessionStorage.
-- e3-e8: reorder. The script adds a second bullet through the form (+ Add bullet), then in Layout expands Projects and the item and clicks `Move <label> up/down` (preview `li` order changes), drags the handle (`[draggable=true]`) onto the row above with `locator.dragTo`, moves an item down (skipped when the data has one project), then edits a name in the form and asserts order and unchecked state survive.
+- e3-e8: reorder. The script adds a second bullet through the form (+ Add bullet), then in the Data tab tree (Projects, item expanded) clicks `Move <label> up/down` (preview `li` order changes), drags the handle (`[draggable=true]`) onto the row above with `locator.dragTo`, moves an item down (skipped when the data has one project), then edits a name in the form and asserts order and unchecked state survive.
 - f1/f2: PDF is 1 page with no panel, header or form text, also with the Data tab open. g3: light and dark screenshots via `page.emulateMedia({ colorScheme })`.
 
 ## Photo
 
     npm run verify:photo      # node skills/verify-cv/photo.mjs [outDir]
 
-Separate script (not part of `npm run verify`). It never touches `data/`: it copies it to `$VERIFY_SCRATCH` (default `os.tmpdir()/cv-photo-verify`), adds `photo: photo.jpg` and a 600x800 JPEG drawn by Chromium canvas, and builds with `CV_DATA_DIR=<copy>` (env override in `vite-plugin-cv-data.ts`) into scratch `--outDir`s. Also builds commit `4091ffc` (main before the form editor) from `git archive` (data copied in) as the baseline. Previews use `--bypass-lock` (Vite allows one preview per project otherwise).
+Separate script (not part of `npm run verify`). It never touches `data/`: it copies it to `$VERIFY_SCRATCH` (default `os.tmpdir()/cv-photo-verify`), adds `photo: photo.jpg` and a 600x800 JPEG drawn by Chromium canvas, and builds with `CV_DATA_DIR=<copy>` (env override in `vite-plugin-cv-data.ts`) into scratch `--outDir`s. Also builds commit `13c5b43` (last commit before the awards rename; its data gets the legacy `text` key) from `git archive` (data copied in) as the baseline. Previews use `--bypass-lock` (Vite allows one preview per project otherwise).
 
 - a: photo off: PDF text (run boundaries ignored, each preview field is its own span) equal to the baseline build, 1 page, max position delta under 0.1 pt; header DOM geometry equal; no `img`.
 - b: photo on (plain and long wrapping address), both text modes, screen and print emulation (viewport = A4 content width): photo at content left, top equals name top, height equals header block within 1 px, aspect 3:4, `object-fit: cover`, text center equals page center (Page-centered) or free-space center after photo + 12 px gap (Remaining), no photo/text rect overlap, PDF 1 page.
@@ -69,7 +69,7 @@ Separate script. Builds the client and the Rust server (`server/target/debug/cv-
 - b: click a bullet in the preview, select all, type, Enter: saved, GET shows it, `contenteditable` gone, form shows it.
 - c: Escape on a third edit reverts the preview and saves nothing.
 - f: typing with a delay in a form textarea keeps focus and the whole text.
-- g: `Move bullet 3 up` and `Move bullet 1 down` persist (GET order).
+- g: `Move <bullet text> up/down` persist in the layout (GET `layout.order.children`); the data file bullet order stays unchanged (bullet order is layout only).
 - d: reload keeps the edits and order (GET and preview).
 - e: after hover plus an open edit, the print PDF equals a PDF of untouched data (`tools/pdf-compare.sh`, `PDF: SAME`) and no `[data-ie]`/`[contenteditable]` node has an outline or background in print. Chromium draws the text caret of an open edit into the PDF, so the script hides `caret-color` first (not app styling).
 
@@ -78,6 +78,17 @@ Separate script. Builds the client and the Rust server (`server/target/debug/cv-
     npm run verify:awards     # node skills/verify-cv/awards.mjs [outDir]
 
 Separate script, same throwaway setup as `verify:edit` (temp DB from a COPY of `data.example/` with 3 awards, free port). Checks awards render like projects (`Name | Description`, italic date right, bullets below, same DOM skeleton), no ` | ` without description, no `<ul>` without bullets, PDF text, Data tab Awards form edit persists after reload, and the project entry is unchanged. Evidence: `awards-preview.png`, `awards-pdf.pdf`, `awards-pdf-edited.pdf`.
+
+## Data tab tree
+
+    npm run verify:datatree   # node skills/verify-cv/datatree.mjs [outDir]
+
+Separate script, no server: builds from a scratch COPY of `data.example/`, previews on a random port 4300-4799 (PID-killed). The Data tab is one accordion tree (`src/lib/DataTree.svelte`); rows have a checkbox named by label, a drag handle, `Move <label> up/down`, `Expand <label>` (`aria-expanded`); fields carry `data-path="<file>:items.0.role"`.
+
+- a: unchecking a section, entry and bullet hides it in the preview, rechecking shows it.
+- b: Move up/down reorders a section and a bullet; dragging a section row onto the row above reorders it.
+- d: picking `Full` restores the initial order and visibility; `One page` applies its order and selection.
+- c: clicking an experience role in the preview selects the Data tab, scrolls `[data-path="experience:items.0.role"]` into view, adds class `data-flash`, keeps focus in the preview `contenteditable`; typing then edits inline and the Data field shows it.
 
 ## Server and Caddy
 

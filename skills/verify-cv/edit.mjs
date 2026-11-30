@@ -50,12 +50,16 @@ async function main() {
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const api = async () => { const v = (await (await ctx.request.get(base + 'api/versions')).json())[0]; return (await (await ctx.request.get(base + `api/versions/${v.id}`)).json()).files; };
+  const ids = async () => (await api()).experience.items[0].bullets.map((b) => b.id);
+  const layoutOrder = async () => { const v = (await (await ctx.request.get(base + 'api/versions')).json())[0]; const l = (await (await ctx.request.get(base + `api/versions/${v.id}`)).json()).layout; const k = Object.keys(l.order?.children ?? {}).find((x) => l.order.children[x].includes('exp-example-co-3')); return k ? l.order.children[k] : []; };
   const texts = async () => (await api()).experience.items[0].bullets.map((b) => b.text);
   const savedSel = () => page.waitForFunction(() => document.querySelector('[role=status]')?.textContent?.includes('saved'), null, { timeout: 8000 });
   const openForm = async () => {
-    await page.click('#tab-data'); await page.click('#data-tab-experience');
-    const d = page.locator('details').first();
-    if (!(await d.evaluate((e) => e.open))) await d.locator('summary').click();
+    await page.click('#tab-data');
+    for (const n of ['Experience', 'Software Engineer']) {
+      const b = page.getByRole('button', { name: new RegExp(`^Expand ${n}`) }).first();
+      if ((await b.getAttribute('aria-expanded')) === 'false') await b.click();
+    }
   };
   const load = async () => { await page.goto(base); await page.waitForSelector('.page h1'); await page.evaluate(() => document.fonts.ready); };
   const bulletLi = (n) => page.locator('.resume li[data-ie]').filter({ hasText: n });
@@ -94,19 +98,23 @@ async function main() {
   await savedSel(); await sleep(300);
 
   // g: reorder up/down persists
-  await page.getByRole('button', { name: 'Move bullet 3 up' }).click(); await savedSel(); await sleep(400);
-  let t = await texts();
-  ok('g move up persists (GET)', t[1].startsWith('Third bullet') && t[2] === 'Preview edited bullet two', JSON.stringify(t));
-  await page.getByRole('button', { name: 'Move bullet 1 down' }).click(); await sleep(1200);
-  t = await texts();
-  ok('g move down persists (GET)', t[0].startsWith('Third bullet') && t[1] === 'Typing keeps focus', JSON.stringify(t));
-  const expected = t;
+  // Bullet up/down changes the layout order only (data file order stays), so GET the layout, not the data bullets.
+  const [b1, b2, b3] = await ids();
+  await page.getByRole('button', { name: 'Move Third bullet for the cancel test. up', exact: true }).click(); await savedSel(); await sleep(400);
+  let o = await layoutOrder();
+  ok('g move up persists (GET layout)', JSON.stringify(o) === JSON.stringify([b1, b3, b2]), JSON.stringify(o));
+  await page.getByRole('button', { name: 'Move Typing keeps focus down', exact: true }).click(); await sleep(1200);
+  o = await layoutOrder();
+  ok('g move down persists (GET layout)', JSON.stringify(o) === JSON.stringify([b3, b1, b2]), JSON.stringify(o));
+  ok('g data file bullet order unchanged', JSON.stringify(await ids()) === JSON.stringify([b1, b2, b3]));
+  const expected = ['Third bullet for the cancel test', 'Typing keeps focus', 'Preview edited bullet two'];
 
   // d: reload persists
   await load();
-  ok('d reload shows edits', JSON.stringify(await texts()) === JSON.stringify(expected));
+  ok('d reload shows edits', JSON.stringify(await texts()) === JSON.stringify(['Typing keeps focus', 'Preview edited bullet two', 'Third bullet for the cancel test.']));
   const shown = await page.locator('.resume li').allInnerTexts();
-  ok('d preview shows persisted order', expected.every((x) => shown.some((s) => s.includes(x.replace(/\.$/, '')))), JSON.stringify(shown.slice(0, 5)));
+  const pos = expected.map((x) => shown.findIndex((s) => s.includes(x)));
+  ok('d preview shows persisted order', pos.every((p) => p >= 0) && pos[0] < pos[1] && pos[1] < pos[2], JSON.stringify(shown.slice(0, 5)));
 
   // e: PDF after hover + open edit equals PDF of untouched page
   const pdf = async (p, f) => { await p.emulateMedia({ media: 'print' }); await p.pdf({ path: f, preferCSSPageSize: true, printBackground: true }); await p.emulateMedia({ media: 'screen' }); };

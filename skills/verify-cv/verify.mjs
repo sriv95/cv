@@ -70,6 +70,15 @@ try {
     return readPdf(f);
   };
 
+  // Data tab is the one accordion tree (order, show/hide, fields). Helpers: switch tab, expand a row once.
+  const dataTab = () => page.getByRole('tab', { name: 'Data', exact: true }).click();
+  const layoutTab = () => page.getByRole('tab', { name: 'Layout', exact: true }).click();
+  const expand = async (label) => {
+    const b = page.getByRole('button', { name: `Expand ${label}`, exact: true });
+    if ((await b.getAttribute('aria-expanded')) === 'false') await b.click();
+  };
+  const rowBox = (label) => page.getByRole('checkbox', { name: label, exact: true });
+
   // a. default preset, real data
   await open();
   await page.screenshot({ path: path.join(out, 'default.png') });
@@ -80,10 +89,11 @@ try {
   check('a2 fit meter pages == pdf pages (default)', m1.pages === a4.pages);
   if (a4.pages > 1) {
     // prove 1 page after unchecking last bullets until the meter fits
-    const boxes = page.locator('aside fieldset:last-of-type input[type=checkbox]');
+    await dataTab();
+    const boxes = page.locator('aside [role=group][aria-label=Bullets] input[type=checkbox]');
     let n = 0;
-    const secs = ['Experience', 'Projects'];
-    for (const s of secs) { await page.getByRole('button', { name: `Expand ${s}` }).click().catch(() => {}); }
+    for (const s of ['Experience', 'Projects']) { await expand(s).catch(() => {}); }
+    for (const b of await page.locator('aside button[aria-label^="Expand "][aria-expanded=false]').all()) await b.click().catch(() => {});
     const cnt = await boxes.count();
     for (let i = cnt - 1; i >= 0 && (await meter()).pages > 1; i--) { const bx = boxes.nth(i); if (await bx.isChecked()) { await bx.uncheck(); n++; } }
     const m = await meter(); const p = await pdf('trimmed-a4.pdf');
@@ -105,11 +115,12 @@ try {
   await open();
 
   // e. toggling
-  await page.getByRole('button', { name: /Expand Projects/ }).click();
-  const projBox = page.getByRole('checkbox', { name: 'Projects', exact: true });
+  await dataTab();
+  await expand('Projects');
+  const projBox = rowBox('Projects');
   const itemLabel = proj;
   const prev = () => page.locator('.page').innerText();
-  const item = page.locator('aside label', { hasText: itemLabel }).first().locator('input');
+  const item = rowBox(itemLabel);
   const had = (await prev()).includes(itemLabel);
   await item.uncheck(); const gone = !(await prev()).includes(itemLabel);
   await item.check(); const back = (await prev()).includes(itemLabel);
@@ -140,15 +151,12 @@ try {
   const projText = readFileSync(path.join(scratch, 'projects.yaml'), 'utf8');
   const firstProj = /^\s+name:\s*(.+)$/m.exec(projText)[1].trim();
   const cell = (t) => page.locator('.page').innerText().then((x) => x.includes(t));
-  const dataTab = () => page.getByRole('tab', { name: 'Data', exact: true }).click();
-  const layoutTab = () => page.getByRole('tab', { name: 'Layout', exact: true }).click();
-  const sub = (f) => page.locator(`#data-tab-${f}`);
-  const openCard = async () => { const d = page.locator('[role=tabpanel] details').first(); if (!(await d.evaluate((x) => x.open))) await d.locator('summary').click(); };
+  const openCard = async () => { await dataTab(); await expand('Projects'); await expand(firstProj); };
+  const card = page.locator('[data-path="projects:items.0"]');
   const names = () => page.evaluate(() => [...[...document.querySelectorAll('.page section')].find((x) => /project/i.test(x.querySelector('h2').textContent)).querySelectorAll('b')].map((b) => b.textContent));
   await open();
-  await dataTab();
-  await sub('projects').click(); await openCard();
-  const nameField = page.getByLabel('Name', { exact: true }).first();
+  await openCard();
+  const nameField = page.locator('[data-path="projects:items.0.name"]').getByLabel('Name', { exact: true });
   await nameField.fill('Edited Name ZQ');
   check('i1 edit project name in form -> preview updates', await cell('Edited Name ZQ'));
 
@@ -165,14 +173,10 @@ try {
   check('i4 reload shows build-time data, nothing persisted (only cv.version id allowed)', (await cell(firstProj)) && !(await cell('Edited Name ZQ')) && store[0].filter((k) => k !== 'cv.version').length === 0 && store[1].length === 0, JSON.stringify(store));
 
   // reorder: add a second bullet to the first project through the form, then move things
-  await dataTab(); await sub('projects').click(); await openCard();
-  const nb = await page.locator('[role=tabpanel] details').first().locator('textarea').count();
-  await page.locator('[role=tabpanel] details').first().getByRole('button', { name: '+ Add bullet' }).click();
-  await page.locator('[role=tabpanel] details').first().locator('textarea').nth(nb).fill('Second bullet ZQZQ');
+  await openCard();
+  await card.getByRole('button', { name: '+ Add bullet' }).click();
+  await card.locator('textarea').last().fill('Second bullet ZQZQ');
   check('e3 added bullet shows in preview', await cell('Second bullet ZQZQ'));
-  await layoutTab();
-  await page.getByRole('button', { name: /^Expand Projects$/ }).click();
-  await page.getByRole('button', { name: `Expand ${firstProj}` }).click();
   const liTexts = () => page.locator('.page section li').allInnerTexts();
   const idx = async () => { const l = await liTexts(); return [l.findIndex((x) => x.includes('Second bullet ZQZQ')), l.length]; };
   const [i0] = await idx();
@@ -183,13 +187,12 @@ try {
   check('e4 bullet up/down button changes preview order', i1 === i0 - 1 && i2 === i0, `${i0}->${i1}->${i2}`);
 
   // drag and drop by handle (native HTML5 DnD driven by Playwright dragTo): drop the added bullet on the row above it
-  const rowsNow = () => page.locator('aside [data-row]');
-  const dragFrom = (await rowsNow().allInnerTexts()).findIndex((t) => t.includes('Second bullet ZQZQ'));
-  await rowsNow().nth(dragFrom).locator('[draggable=true]').dragTo(rowsNow().nth(dragFrom - 1));
+  const dragRow = page.locator('aside [data-row]', { has: rowBox('Second bullet ZQZQ') });
+  await dragRow.locator('[draggable=true]').dragTo(dragRow.locator('xpath=preceding-sibling::*[1]'));
   const dnd = (await idx())[0];
-  const rowBox = await rowsNow().nth(dragFrom).boundingBox();
+  const rowBounds = await dragRow.boundingBox();
   const asideBox = await page.locator('aside').boundingBox();
-  check('e5a long bullet row stays inside the panel (no horizontal overflow)', rowBox.x >= asideBox.x && rowBox.x + rowBox.width <= asideBox.x + asideBox.width, `row ${Math.round(rowBox.x)}..${Math.round(rowBox.x + rowBox.width)}, panel ${Math.round(asideBox.x)}..${Math.round(asideBox.x + asideBox.width)}`);
+  check('e5a long bullet row stays inside the panel (no horizontal overflow)', rowBounds.x >= asideBox.x && rowBounds.x + rowBounds.width <= asideBox.x + asideBox.width, `row ${Math.round(rowBounds.x)}..${Math.round(rowBounds.x + rowBounds.width)}, panel ${Math.round(asideBox.x)}..${Math.round(asideBox.x + asideBox.width)}`);
   check('e5 drag handle moves bullet (native DnD)', dnd === i0 - 1, `bullet index ${i0} -> ${dnd}`);
 
   // move an item within the section
@@ -203,22 +206,21 @@ try {
 
   // selection and order survive a valid form edit
   const second = [...projText.matchAll(/name:\s*(.+)/g)].map((m) => m[1].trim())[1];
-  if (second) await page.locator('aside label', { hasText: second }).first().locator('input').uncheck();
+  if (second) await rowBox(second).uncheck();
   const orderPre = await names();
-  await dataTab(); await sub('projects').click(); await openCard();
-  await page.getByLabel('Name', { exact: true }).first().fill('Renamed Survivor');
+  await openCard();
+  await page.locator('[data-path="projects:items.0.name"]').getByLabel('Name', { exact: true }).fill('Renamed Survivor');
   const orderPost = await names();
   const exp = orderPre.map((n) => (n === firstProj ? 'Renamed Survivor' : n));
   check('e7 order and selection survive a valid form edit', (!second || !(await cell(second))) && JSON.stringify(orderPost) === JSON.stringify(exp), `${orderPre} -> ${orderPost}`);
-  await layoutTab();
-  if (second) check('e8 unchecked item stays unchecked in panel', !(await page.locator('aside label', { hasText: second }).first().locator('input').isChecked()));
+  if (second) check('e8 unchecked item stays unchecked in panel', !(await rowBox(second).isChecked()));
 
   // f. default-state PDF has no panel/header/editor text (Data tab open too)
   await open();
   const noUi = /CV generator|Export PDF|Add bullet|Layout|Data files|saved/;
   const pf = await pdf('default-state.pdf');
   check('f1 default PDF 1 page, no panel/header text', pf.pages === 1 && !noUi.test(pf.text), `${pf.pages} pages`);
-  await dataTab(); await sub('projects').click(); await openCard();
+  await openCard();
   const pf2 = await pdf('data-tab-open.pdf');
   check('f2 PDF with Data tab open: 1 page, no editor text', pf2.pages === 1 && !noUi.test(pf2.text) && !/Section title|Delete bullet/.test(pf2.text), `${pf2.pages} pages`);
 

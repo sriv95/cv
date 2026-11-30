@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Real-browser verification of the optional header photo. Usage: node skills/verify-cv/photo.mjs [outDir]  (npm run verify:photo)
-// Builds scratch variants outside git (CV_DATA_DIR override of data/), plus commit 4091ffc (main before the form editor) from git archive.
+// Builds scratch variants outside git (CV_DATA_DIR override of data/), plus commit 13c5b43 (last commit before the awards rename) from git archive.
 // Scratch root: $VERIFY_SCRATCH or os.tmpdir()/cv-photo-verify. Evidence (PNG, PDF) goes to outDir (default verify-out/, gitignored).
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -12,8 +12,8 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../.
 const out = path.resolve(process.argv[2] ?? process.env.VERIFY_OUT ?? path.join(root, 'verify-out'));
 const scratch = path.resolve(process.env.VERIFY_SCRATCH ?? path.join(os.tmpdir(), 'cv-photo-verify'));
 const realData = existsSync(path.join(root, 'data')) ? path.join(root, 'data') : path.join(root, 'data.example');
-// main before the form editor: photo-off output must not change (was e3a3ad9^, pre-photo; stale once later features landed)
-const BASE_COMMIT = '4091ffc';
+// last commit before the awards rename that builds with the current node_modules (4091ffc needs codemirror): photo-off output must not change
+const BASE_COMMIT = '13c5b43';
 rmSync(scratch, { recursive: true, force: true });
 mkdirSync(out, { recursive: true }); mkdirSync(scratch, { recursive: true });
 const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -64,6 +64,9 @@ const oldDir = path.join(scratch, 'old'); mkdirSync(oldDir);
 sh('sh', ['-c', `git -C "${root}" archive ${BASE_COMMIT} | tar -x -C "${oldDir}"`]);
 symlinkSync(path.join(root, 'node_modules'), path.join(oldDir, 'node_modules'));
 cpSync(realData, path.join(oldDir, 'data'), { recursive: true });
+// Baseline predates the awards rename (text -> name); give it the legacy key so its schema parses the same data.
+const oa = path.join(oldDir, 'data', 'awards.yaml');
+if (existsSync(oa)) writeFileSync(oa, readFileSync(oa, 'utf8').replace(/^(\s*(?:- )?)name:/gm, '$1text:'));
 sh('npx', ['vite', 'build'], { cwd: oldDir });
 sites.old = await serve(path.join(oldDir, "dist"), oldDir, "/");
 

@@ -59,7 +59,11 @@ async function checks(tag, base) {
   let dlg = 'x';
   page.on('dialog', (d) => d.accept(dlg));
   const api = async (p) => (await ctx.request.get(base + p)).json();
-  const openData = async (file = 'header') => { await page.click('#tab-data'); await page.click(`#data-tab-${file}`); };
+  const openData = async () => {
+    await page.click('#tab-data');
+    const b = page.getByRole('button', { name: 'Expand Header', exact: true });
+    if ((await b.getAttribute('aria-expanded')) === 'false') await b.click();
+  };
   const reload = async () => { await page.reload(); await page.waitForSelector('[aria-label="Version"]'); };
   const nameField = () => page.getByLabel('Name', { exact: true });
   const nameValue = async () => nameField().inputValue();
