@@ -238,7 +238,7 @@
                 <label class="flex items-center gap-2 font-medium">
                   <input type="checkbox" class="accent-accent-600" bind:checked={photoOn} disabled={!photoSrc} /> Photo
                 </label>
-                {#if !photoSrc}<p class="text-xs text-zinc-500">{api ? 'Upload a photo' : 'Add photo: field in data/header.yaml or upload'}</p>{/if}
+                {#if !photoSrc}<p class="text-xs text-zinc-500">Upload a photo</p>{/if}
                 <label class="block text-xs">Upload photo
                   <input type="file" accept="image/*" class="mt-0.5 block w-full text-xs" onchange={upload} />
                 </label>
@@ -276,7 +276,7 @@
           <div role="tabpanel" id="panel-data" aria-labelledby="tab-data">
             {#if photoError}<p role="alert" class="mb-2 rounded-md bg-red-50 px-2 py-1 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{photoError}</p>{/if}
             {#await import('./lib/DataPanel.svelte') then { default: DataPanel }}
-              <DataPanel {files} status={saver ? saveStatus : undefined} />
+              <DataPanel {store} onPhotoUpload={upload} />
             {/await}
           </div>
         {/if}

@@ -10,7 +10,7 @@
    * Form editor for the data (Header + one tab per section). Every change goes through the store,
    * which validates and autosaves. Without a `store` it shows the files read-only.
    */
-  let { store, files: fallback, status: fallbackStatus }: { store?: CvStore; files?: FileValues; status?: SaveStatus } = $props();
+  let { store, files: fallback, status: fallbackStatus, onPhotoUpload }: { store?: CvStore; files?: FileValues; status?: SaveStatus; onPhotoUpload?: (e: Event) => void } = $props();
 
   const TABS = ['header', ...SECTION_IDS] as const;
   type Tab = (typeof TABS)[number];
@@ -40,7 +40,7 @@
   <div class="max-h-[60vh] overflow-y-auto pr-1" role="tabpanel" aria-labelledby="data-tab-{active}">
     {#if files && ctx}
       {#if active === 'header'}
-        <HeaderForm {ctx} value={files.header as Record<string, unknown>} />
+        <HeaderForm {ctx} {onPhotoUpload} value={files.header as Record<string, unknown>} />
       {:else}
         {#key active}
           <SectionForm {ctx} id={active as SectionId} value={files[active] as never} />
