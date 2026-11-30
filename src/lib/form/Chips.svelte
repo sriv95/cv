@@ -21,10 +21,10 @@
 </script>
 
 <div>
-  <span class="mb-0.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">{label}</span>
+  <span class="mb-0.5 block text-xs font-medium g-muted">{label}</span>
   <ul class="mb-1 flex flex-wrap gap-1">
     {#each items as c, i (i + c)}
-      <li class="flex items-center gap-1 rounded-full bg-zinc-200 px-2 py-0.5 text-xs dark:bg-zinc-800">
+      <li class="flex items-center gap-1 rounded-full g-chip px-2 py-0.5 text-xs">
         {c}
         <button type="button" class="font-bold text-zinc-500 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-accent-500" aria-label="Remove {c}" onclick={() => save(items.filter((_, j) => j !== i))}>×</button>
       </li>

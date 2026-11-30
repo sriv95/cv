@@ -156,28 +156,27 @@
   }
   const pageCss = $derived(`@page{size:${paper.css};margin:${MARGIN_MM}mm}`);
 
-  const card = 'rounded-xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900';
-  const field =
-    'mt-1 block w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-zinc-900 focus-visible:outline-2 focus-visible:outline-accent-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
-  const heading = 'mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400';
+  const card = 'g-card rounded-xl p-3';
+  const field = 'g-input mt-1 block w-full rounded-md px-2 py-1.5';
+  const heading = 'g-muted mb-2 text-xs font-semibold uppercase tracking-wide';
 </script>
 
 <svelte:head>{@html `<style>${pageCss}</style>`}</svelte:head>
 
-<div class="flex h-screen flex-col bg-zinc-100 font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 print:block print:h-auto print:bg-white">
-  <header class="no-print sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90">
-    <h1 class="text-sm font-semibold tracking-tight"><span class="text-accent-600 dark:text-accent-400">CV</span> generator</h1>
-    <button class="rounded-md bg-accent-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-500" onclick={() => window.print()}>Export PDF</button>
+<div class="glass-app flex h-screen flex-col font-sans print:block print:h-auto">
+  <header class="no-print g-glass g-bar sticky top-0 z-10 flex shrink-0 items-center justify-between px-4 py-2">
+    <h1 class="text-sm font-semibold tracking-tight"><span class="g-brand">CV</span> generator</h1>
+    <button class="g-primary rounded-md px-3 py-1.5 text-sm font-medium" onclick={() => window.print()}>Export PDF</button>
   </header>
 
   <div class="flex min-h-0 flex-1 print:block">
-    <aside class="no-print flex w-96 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 text-sm dark:border-zinc-800 dark:bg-zinc-900/40">
+    <aside class="no-print g-glass g-side flex w-96 shrink-0 flex-col text-sm">
       {#if actions}<VersionBar {init} {actions} />{/if}
-      <div role="tablist" aria-label="Left panel" class="m-3 mb-0 flex gap-1 rounded-lg bg-zinc-200 p-1 dark:bg-zinc-800">
+      <div role="tablist" aria-label="Left panel" class="g-tabs m-3 mb-0 flex gap-1 rounded-lg p-1">
         {#each [['layout', 'Layout'], ['data', 'Data']] as const as [id, label] (id)}
           <button
             role="tab" aria-selected={tab === id} id="tab-{id}" aria-controls="panel-{id}"
-            class="flex-1 rounded-md px-3 py-1 font-medium focus-visible:outline-2 focus-visible:outline-accent-500 {tab === id ? 'bg-white text-accent-700 shadow-sm dark:bg-zinc-950 dark:text-accent-400' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'}"
+            class="g-tab flex-1 rounded-md px-3 py-1 font-medium"
             onclick={() => (tab = id)}
           >{label}</button>
         {/each}
@@ -202,21 +201,21 @@
 
             <section class={card}>
               <div class="flex justify-between font-medium"><span>One-page fit</span><span>{Math.round(meter.ratio * 100)}%</span></div>
-              <div class="mt-2 h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-                <div class="h-full rounded-full {meter.overflow ? 'bg-red-600' : meter.ratio > 0.92 ? 'bg-amber-500' : 'bg-green-600'}" style="width:{Math.min(100, meter.ratio * 100)}%"></div>
+              <div class="mt-2 h-2 overflow-hidden rounded-full g-track">
+                <div class="g-fill h-full rounded-full {meter.overflow ? 'bg-red-500' : meter.ratio > 0.92 ? 'bg-amber-400' : 'bg-emerald-500'}" style="width:{Math.min(100, meter.ratio * 100)}%"></div>
               </div>
               {#if meter.overflow}
-                <p class="mt-2 text-red-700 dark:text-red-400" role="alert">Overflows one {paper.label} page ({meter.pages} pages). Uncheck something.</p>
+                <p class="mt-2 g-err" role="alert">Overflows one {paper.label} page ({meter.pages} pages). Uncheck something.</p>
               {/if}
             </section>
 
             <section class={card}>
               <h2 class={heading}>Photo</h2>
-              <div class="mb-2 space-y-1 border-b border-zinc-200 pb-2 dark:border-zinc-800">
+              <div class="g-sep mb-2 space-y-1 pb-2">
                 <label class="flex items-center gap-2 font-medium">
                   <input type="checkbox" class="accent-accent-600" bind:checked={photoOn} disabled={!photoSrc} /> Photo
                 </label>
-                {#if !photoSrc}<p class="text-xs text-zinc-500">Upload a photo</p>{/if}
+                {#if !photoSrc}<p class="g-muted text-xs">Upload a photo</p>{/if}
                 <label class="block text-xs">Upload photo
                   <input type="file" accept="image/*" class="mt-0.5 block w-full text-xs" onchange={upload} />
                 </label>
@@ -232,7 +231,7 @@
           </div>
         {:else}
           <div role="tabpanel" id="panel-data" aria-labelledby="tab-data">
-            {#if photoError}<p role="alert" class="mb-2 rounded-md bg-red-50 px-2 py-1 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-400">{photoError}</p>{/if}
+            {#if photoError}<p role="alert" class="mb-2 g-errbox rounded-md px-2 py-1 text-xs">{photoError}</p>{/if}
             {#await import('./lib/DataPanel.svelte') then { default: DataPanel }}
               <DataPanel {store} {data} {tree} bind:order bind:selected bind:contacts bind:open onPhotoUpload={upload} />
             {/await}
@@ -241,13 +240,16 @@
       </div>
     </aside>
 
-    <main class="canvas flex-1 overflow-auto bg-zinc-200 p-8 dark:bg-zinc-800 print:overflow-visible print:p-0">
-      <div class="page relative mx-auto bg-white shadow-xl ring-1 ring-black/5" style="width:{paper.widthMm}mm;min-height:{paper.heightMm}mm;padding:{MARGIN_MM}mm">
+    <div class="preview-wrap relative flex min-h-0 min-w-0 flex-1 print:block">
+    <main class="canvas flex-1 overflow-auto p-8 print:overflow-visible print:p-0">
+      <div class="page page-glow relative mx-auto bg-white" style="width:{paper.widthMm}mm;min-height:{paper.heightMm}mm;padding:{MARGIN_MM}mm">
         <div bind:clientHeight={contentH}>
           <Resume cv={data} {reveal} edit={(file, path, v) => store.updateAt(file, path, v)} {order} {selected} {contacts} photo={photoOn && photoSrc ? { src: photoSrc, mode: photoMode } : undefined} />
         </div>
         <div class="page-end pointer-events-none absolute left-0 right-0 border-t border-dashed border-red-400" style="top:{paper.heightMm - MARGIN_MM}mm" title="End of page 1"></div>
       </div>
     </main>
+    <!-- stage 2: floating zoom pill goes here (position absolute inside .preview-wrap, class no-print) -->
+    </div>
   </div>
 </div>

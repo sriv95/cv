@@ -22,8 +22,117 @@
 .data-flash { animation: data-flash 1s ease-out; }
 @media (prefers-reduced-motion: reduce) { .data-flash { animation-duration: 0.01s; } }
 
+/* ---- Glass dark studio: app chrome only. Every rule hangs off .g-* classes or .glass-app; the A4 .page is untouched except a screen-only glow. ---- */
+.glass-app {
+  --g-bg1: #f3f1ff; --g-bg2: #e4e9ff; --g-bg3: #efe6fb;
+  --g-grid: rgb(79 70 229 / 0.07);
+  --g-fg: #1e1b3a; --g-muted: #5b5880;
+  --g-glass: rgb(255 255 255 / 0.62); --g-glass-hi: rgb(255 255 255 / 0.85);
+  --g-edge: rgb(255 255 255 / 0.9); --g-line: rgb(79 70 229 / 0.14);
+  --g-field: rgb(255 255 255 / 0.75); --g-field-edge: rgb(99 102 241 / 0.25);
+  --g-hover: rgb(99 102 241 / 0.10);
+  --g-accent: #6366f1; --g-accent-fg: #4338ca; --g-glow: rgb(99 102 241 / 0.35);
+  --g-shadow: 0 8px 32px rgb(79 70 229 / 0.12);
+  --g-err: #be123c; --g-errbg: rgb(244 63 94 / 0.10); --g-ok: #047857;
+  color-scheme: light;
+  color: var(--g-fg);
+  background:
+    linear-gradient(var(--g-grid) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, var(--g-grid) 1px, transparent 1px) 0 0 / 32px 32px,
+    radial-gradient(900px 600px at 15% -10%, var(--g-bg3), transparent 60%),
+    linear-gradient(160deg, var(--g-bg1), var(--g-bg2));
+  background-attachment: fixed;
+}
+@media (prefers-color-scheme: dark) {
+  .glass-app {
+    --g-bg1: #0a0820; --g-bg2: #02020a; --g-bg3: #2a1a6b;
+    --g-grid: rgb(165 180 252 / 0.05);
+    --g-fg: #e8e9ff; --g-muted: #9a9cc8;
+    --g-glass: rgb(20 18 48 / 0.55); --g-glass-hi: rgb(40 36 90 / 0.6);
+    --g-edge: rgb(255 255 255 / 0.12); --g-line: rgb(255 255 255 / 0.08);
+    --g-field: rgb(8 7 24 / 0.55); --g-field-edge: rgb(255 255 255 / 0.14);
+    --g-hover: rgb(129 140 248 / 0.16);
+    --g-accent: #818cf8; --g-accent-fg: #c7d2fe; --g-glow: rgb(129 140 248 / 0.55);
+    --g-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
+    --g-err: #fda4af; --g-errbg: rgb(244 63 94 / 0.14); --g-ok: #6ee7b7;
+    color-scheme: dark;
+  }
+}
+.canvas { background: transparent; }
+.g-glass {
+  background: var(--g-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: inset 0 1px 0 var(--g-edge);
+}
+.g-bar { border-bottom: 1px solid var(--g-edge); }
+.g-side { border-right: 1px solid var(--g-edge); }
+.g-brand { color: var(--g-accent-fg); text-shadow: 0 0 14px var(--g-glow); font-weight: 700; }
+.g-card, .g-subcard {
+  background: var(--g-glass-hi); border: 1px solid var(--g-edge);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: var(--g-shadow), inset 0 1px 0 var(--g-edge);
+}
+.g-subcard { box-shadow: inset 0 1px 0 var(--g-edge); background: var(--g-field); }
+.g-muted { color: var(--g-muted); }
+.g-err { color: var(--g-err); }
+.g-ok { color: var(--g-ok); }
+.g-errbox { color: var(--g-err); background: var(--g-errbg); }
+.g-sep { border-bottom: 1px solid var(--g-line); }
+.g-rail { border-left: 1px solid var(--g-line); transition: border-color .25s; }
+.g-rail:hover { border-left-color: var(--g-accent); }
+.g-chip { border-radius: 9999px; background: var(--g-hover); border: 1px solid var(--g-line); }
+.g-track { height: .5rem; overflow: hidden; border-radius: 9999px; margin-top: .5rem; background: var(--g-line); }
+.g-fill { transition: width .4s cubic-bezier(.2,.8,.2,1); box-shadow: 0 0 10px currentColor; }
+.g-input {
+  background: var(--g-field); color: var(--g-fg); border: 1px solid var(--g-field-edge);
+  transition: border-color .2s, box-shadow .2s, background-color .2s;
+}
+.g-input:hover { border-color: var(--g-accent); }
+.g-input:focus-visible { outline: none; border-color: var(--g-accent); box-shadow: 0 0 0 3px var(--g-glow), 0 0 18px var(--g-glow); }
+.g-btn {
+  background: var(--g-field); color: var(--g-fg); border: 1px solid var(--g-field-edge);
+  transition: background-color .2s, box-shadow .2s, border-color .2s, transform .15s;
+}
+.g-btn:hover:not(:disabled) { background: var(--g-hover); border-color: var(--g-accent); box-shadow: 0 0 12px var(--g-glow); }
+.g-btn:active:not(:disabled) { transform: translateY(1px); }
+.g-btn:focus-visible, .g-iconbtn:focus-visible, .g-tab:focus-visible, .g-primary:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 2px; box-shadow: 0 0 16px var(--g-glow); }
+.g-iconbtn { color: var(--g-muted); transition: background-color .2s, color .2s, box-shadow .2s; }
+.g-iconbtn:hover:not(:disabled) { color: var(--g-fg); background: var(--g-hover); box-shadow: 0 0 10px var(--g-glow); }
+.g-primary {
+  color: #fff; border: 1px solid rgb(255 255 255 / 0.25);
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  box-shadow: 0 0 18px var(--g-glow), inset 0 1px 0 rgb(255 255 255 / 0.3);
+  transition: box-shadow .25s, transform .15s, filter .2s;
+}
+.g-primary:hover { filter: brightness(1.12); box-shadow: 0 0 28px var(--g-glow), inset 0 1px 0 rgb(255 255 255 / 0.35); }
+.g-primary:active { transform: translateY(1px); }
+.g-tabs { background: var(--g-field); border: 1px solid var(--g-line); }
+.g-tab { color: var(--g-muted); transition: color .2s, background-color .25s, box-shadow .25s; }
+.g-tab:hover { color: var(--g-fg); }
+.g-tab[aria-selected='true'] {
+  color: var(--g-accent-fg); background: var(--g-hover);
+  box-shadow: 0 0 0 1px var(--g-accent), 0 0 18px var(--g-glow), inset 0 1px 0 var(--g-edge);
+}
+.g-row { transition: background-color .2s, box-shadow .2s; }
+.g-row:hover { background: var(--g-hover); }
+.g-row:has(input[type='checkbox']:checked) { box-shadow: inset 2px 0 0 var(--g-accent); }
+.g-dropover { background: var(--g-hover); box-shadow: 0 0 0 1px var(--g-accent), 0 0 14px var(--g-glow); }
+.glass-app input[type='checkbox'], .glass-app input[type='radio'] { accent-color: var(--g-accent); }
+.glass-app ::-webkit-scrollbar { width: 10px; height: 10px; }
+.glass-app ::-webkit-scrollbar-thumb { background: var(--g-line); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+.glass-app ::-webkit-scrollbar-thumb:hover { background: var(--g-accent); background-clip: padding-box; }
+/* Screen-only soft glow around the white A4 page. */
+@media screen {
+  .page-glow { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5), 0 0 60px var(--g-glow, rgb(99 102 241 / 0.35)), 0 24px 60px rgb(0 0 0 / 0.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-app *, .glass-app *::before, .glass-app *::after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
 @media print {
   html, body { background: #fff; }
+  .glass-app { background: #fff !important; color: #000; }
+  .page-glow { box-shadow: none !important; }
   .canvas { background: #fff !important; padding: 0 !important; overflow: visible !important; }
   .no-print { display: none !important; }
   .page { box-shadow: none !important; padding: 0 !important; width: auto !important; min-height: 0 !important; margin: 0 !important; }

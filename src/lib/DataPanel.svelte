@@ -35,11 +35,11 @@
 
   <div class="min-h-5 text-xs" role="status" aria-live="polite">
     {#if status.state === 'failed'}
-      <p class="rounded-md bg-red-50 px-2 py-1 text-red-700 dark:bg-red-500/10 dark:text-red-400">Not saved: {status.message}</p>
+      <p class="g-errbox rounded-md px-2 py-1">Not saved: {status.message}</p>
     {:else if status.state === 'saving'}
-      <p class="text-zinc-600 dark:text-zinc-400">saving…</p>
+      <p class="g-muted">saving…</p>
     {:else if status.state === 'saved'}
-      <p class="text-green-700 dark:text-green-400">saved ✓</p>
+      <p class="g-ok">saved ✓</p>
     {/if}
   </div>
 </div>

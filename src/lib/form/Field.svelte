@@ -45,7 +45,7 @@
 </script>
 
 <div class="block">
-  <label for={uid} class={hideLabel ? 'sr-only' : 'mb-0.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400'}>{label}</label>
+  <label for={uid} class={hideLabel ? 'sr-only' : 'mb-0.5 block text-xs font-medium g-muted'}>{label}</label>
   {#if multiline}
     <textarea
       id={uid} rows="2" class={inputCls} {placeholder} value={draft} aria-invalid={error ? 'true' : undefined}

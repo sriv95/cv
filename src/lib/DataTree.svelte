@@ -96,9 +96,9 @@
     dragEnd();
   }
   const rowCls = (group: string, id: string) =>
-    `flex items-center gap-1 rounded-md py-0.5 pr-1 ${drag?.id === id && drag.group === group ? 'opacity-40' : ''} ${over === id && drag?.group === group && drag.id !== id ? 'bg-accent-50 ring-1 ring-accent-400 dark:bg-accent-500/10' : ''}`;
+    `g-row flex items-center gap-1 rounded-md py-0.5 pr-1 ${drag?.id === id && drag.group === group ? 'opacity-40' : ''} ${over === id && drag?.group === group && drag.id !== id ? 'g-dropover' : ''}`;
   const iconBtn =
-    'grid size-6 shrink-0 place-items-center rounded text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:outline-2 focus-visible:outline-accent-500 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-zinc-700 dark:hover:text-zinc-200';
+    'g-iconbtn grid size-6 shrink-0 place-items-center rounded disabled:pointer-events-none disabled:opacity-30';
 
   const headerFields = [
     ['name', 'Name', false],
@@ -117,7 +117,7 @@
       <span class="min-w-0 flex-1 truncate font-semibold">Header</span>
     </div>
     {#if open.has('header')}
-      <div class="ml-6 space-y-2 border-l border-zinc-200 py-1 pl-3 dark:border-zinc-800">
+      <div class="ml-6 space-y-2 g-rail py-1 pl-3">
         {#each headerFields as [key, label, optional] (key)}
           <div data-path={dataPathAttr('header', [key])}><Field ctx={ctxOf('header')} path={[key]} value={header[key]} {label} {optional} /></div>
         {/each}
@@ -133,7 +133,7 @@
               {@render handle('#contacts', c.key, c.label)}
               <input type="checkbox" class="accent-accent-600" bind:checked={c.on} aria-label="Show {c.label}" />
               <div class="min-w-0 flex-1"><Field ctx={ctxOf('header')} path={[c.key]} value={header[c.key]} label={contactLabel[c.key] ?? c.label} optional={c.key === 'phone'} /></div>
-              <input class="w-28 min-w-0 shrink-0 rounded-md border border-zinc-300 bg-white px-1.5 py-0.5 text-xs dark:border-zinc-700 dark:bg-zinc-950" bind:value={c.text}
+              <input class="w-28 min-w-0 shrink-0 g-input rounded-md px-1.5 py-0.5 text-xs" bind:value={c.text}
                 aria-label="{c.label} text in this layout only" title="Overrides the printed {c.label} in this layout only" placeholder="Layout override" />
               {@render arrows(c.label, i === 0, i === contacts.length - 1, () => (contacts = moveBy(contacts, i, -1)), () => (contacts = moveBy(contacts, i, 1)))}
             </div>
@@ -149,7 +149,7 @@
     <div data-path={dataPathAttr(sid)}>
       {@render row(n, null, i, sectionNodes.length, true)}
       {#if open.has(n.id)}
-        <div class="ml-6 space-y-1 border-l border-zinc-200 py-1 pl-2 dark:border-zinc-800">
+        <div class="ml-6 space-y-1 g-rail py-1 pl-2">
           <div data-path={dataPathAttr(sid, ['title'])}><Field ctx={ctxOf(sid)} path={['title']} value={(files[sid] as { title: string }).title} label="Section title" /></div>
           {#each kids(n) as c, ci (c.id)}
             {@const idx = itemsOf(sid).findIndex((x) => x.id === c.id)}
@@ -158,7 +158,7 @@
               <div data-path={dataPathAttr(sid, ['items', idx])}>
                 {@render row(c, n.id, ci, kids(n).length, false)}
                 {#if open.has(c.id)}
-                  <div class="ml-6 space-y-2 rounded-lg border border-zinc-200 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div class="ml-6 space-y-2 g-subcard rounded-lg p-2">
                     {#each def.fields as f (f.key)}
                       <div data-path={dataPathAttr(sid, ['items', idx, f.key])}>
                         <Field ctx={ctxOf(sid)} path={['items', idx, f.key]} value={it[f.key]} label={f.label} optional={f.optional} multiline={f.multiline} />
@@ -217,7 +217,7 @@
 {#snippet handle(group: string, id: string, label: string)}
   <span
     role="presentation" draggable="true" title="Drag to reorder"
-    class="grid size-6 shrink-0 cursor-grab place-items-center rounded text-zinc-400 hover:text-zinc-700 active:cursor-grabbing dark:hover:text-zinc-200"
+    class="grid size-6 shrink-0 g-iconbtn cursor-grab place-items-center rounded active:cursor-grabbing"
     ondragstart={(e) => dragStart(e, group, id)} ondragend={dragEnd} aria-hidden="true" data-label={label}
   >
     <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
