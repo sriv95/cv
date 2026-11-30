@@ -46,12 +46,12 @@
   let files = $state.raw<FileValues>(init.files);
   export const flush = () => store.flush();
   let contentH = $state(0);
-  /** Expanded Data-tree ids (section ids, item ids, 'header'); stage 2 adds to it to reveal a field. */
+  /** Expanded Data-tree ids (section ids, item ids, 'header'); a preview click replaces the set (collapses everything else) to reveal a field. */
   let open = $state.raw<Set<string>>(new Set());
   /** Preview click -> show that field in the Data tab (no focus change: the caret stays in the preview). */
   async function reveal(file: DataFile, path: Path) {
     tab = 'data';
-    open = new Set([...open, ...revealIds(file, path, files)]);
+    open = new Set(revealIds(file, path, files));
     const sel = `[data-path="${dataPathAttr(file, path)}"]`;
     await tick();
     for (let i = 0; i < 30; i++) { // the Data panel is lazy-loaded: wait for the node
