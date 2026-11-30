@@ -233,6 +233,7 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(out, 'ui-dark-data.png') });
   await layoutTab();
+  await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(out, 'ui-dark.png') });
   await page.emulateMedia({ colorScheme: 'light' });
   const darkOk = await (async () => { await page.emulateMedia({ colorScheme: 'dark' }); const bg = await page.evaluate(() => getComputedStyle(document.querySelector('aside')).backgroundColor); await page.emulateMedia({ colorScheme: 'light' }); return bg; })();

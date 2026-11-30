@@ -129,7 +129,27 @@
   .glass-app *, .glass-app *::before, .glass-app *::after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
+/* Preview zoom pill (screen only; .no-print hides it in print). */
+.preview-wrap { position: relative; }
+.zoom-pill {
+  position: absolute; bottom: 1rem; left: 50%; transform: translateX(-50%); z-index: 20;
+  display: flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.5rem; border-radius: 9999px;
+  border: 1px solid var(--g-edge); box-shadow: var(--g-shadow), 0 0 24px var(--g-glow);
+  color: var(--g-fg); font-size: 0.8125rem; user-select: none;
+}
+.zoom-btn {
+  min-width: 1.75rem; height: 1.75rem; padding: 0 0.5rem; border-radius: 9999px; font-weight: 600; line-height: 1;
+  transition: background 0.15s, box-shadow 0.15s, color 0.15s;
+}
+.zoom-btn:hover { background: var(--g-hover); }
+.zoom-btn:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
+.zoom-fit[aria-pressed='true'] { background: var(--g-hover); color: var(--g-accent-fg); box-shadow: 0 0 12px var(--g-glow); }
+.zoom-pct { min-width: 3rem; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.zoom-sep { width: 1px; height: 1rem; background: var(--g-line); margin: 0 0.125rem; }
+
 @media print {
+  .zoom-sizer { width: auto !important; height: auto !important; margin: 0 !important; }
+  .page { transform: none !important; }
   html, body { background: #fff; }
   .glass-app { background: #fff !important; color: #000; }
   .page-glow { box-shadow: none !important; }

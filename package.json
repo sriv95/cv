@@ -15,6 +15,7 @@
     "verify:edit": "node skills/verify-cv/edit.mjs",
     "verify:awards": "node skills/verify-cv/awards.mjs",
     "verify:datatree": "node skills/verify-cv/datatree.mjs",
+    "verify:zoom": "node skills/verify-cv/verify-zoom.mjs",
     "verify:server": "node skills/verify-cv/server.mjs"
   },
   "devDependencies": {

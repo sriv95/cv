@@ -1,6 +1,7 @@
 <script lang="ts">
   import { images } from 'virtual:cv-data';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { anchorShift, clampScale, fitScale, pageCoordAt, stepDown, stepUp, wheelScale } from './lib/zoom';
   import type { DataFile } from './lib/dataset';
   import type { Path } from './lib/store';
   import { dataPathAttr, revealIds } from './lib/dataTree';
@@ -46,6 +47,82 @@
   let files = $state.raw<FileValues>(init.files);
   export const flush = () => store.flush();
   let contentH = $state(0);
+
+  // Preview-only zoom (screen only, not saved). `scale` 1 = 100%. Fit mode refits on resize until a manual zoom.
+  let scale = $state(1);
+  let fitMode = $state(true);
+  let canvas = $state<HTMLElement>();
+  let sizer = $state<HTMLElement>();
+  let cw = $state(0);
+  let ch = $state(0);
+  let pageW = $state(0);
+  let pageH = $state(0);
+  $effect(() => {
+    if (fitMode) scale = fitScale(cw, ch, pageW, pageH);
+  });
+  const readCanvas = () => {
+    if (!canvas) return;
+    cw = canvas.clientWidth;
+    ch = canvas.clientHeight;
+  };
+  /** Manual zoom to `next`, keeping the page point under (cx, cy) (viewport px; default: centre of the preview) fixed. */
+  async function zoomTo(next: number, cx?: number, cy?: number) {
+    if (!canvas || !sizer) return;
+    const old = scale;
+    const target = clampScale(next);
+    fitMode = false;
+    if (target === old) return;
+    const c = canvas.getBoundingClientRect();
+    const x = cx ?? c.left + c.width / 2;
+    const y = cy ?? c.top + c.height / 2;
+    const r = sizer.getBoundingClientRect();
+    const px = pageCoordAt(x, r.left, old);
+    const py = pageCoordAt(y, r.top, old);
+    scale = target;
+    await tick();
+    const r2 = sizer.getBoundingClientRect();
+    canvas.scrollLeft += anchorShift(px, target, r2.left, x);
+    canvas.scrollTop += anchorShift(py, target, r2.top, y);
+  }
+  const zoomFit = () => (fitMode = true);
+  const overPreview = (e: { target: EventTarget | null }) => !!canvas && e.target instanceof Node && canvas.contains(e.target);
+  onMount(() => {
+    readCanvas();
+    const ro = new ResizeObserver(readCanvas);
+    if (canvas) ro.observe(canvas);
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key;
+      if (k === '=' || k === '+' || e.code === 'NumpadAdd') zoomTo(stepUp(scale));
+      else if (k === '-' || k === '_' || e.code === 'NumpadSubtract') zoomTo(stepDown(scale));
+      else if (k === '0' || e.code === 'Numpad0') zoomTo(1);
+      else return;
+      e.preventDefault();
+    };
+    // Non-passive: ctrl+wheel (pinch in Chrome/Firefox) must never zoom the site; over the preview it zooms the preview.
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      if (overPreview(e)) zoomTo(wheelScale(scale, e.deltaY, e.deltaMode), e.clientX, e.clientY);
+    };
+    // Safari pinch fires WebKit gesture events instead of wheel (https://developer.mozilla.org/en-US/docs/Web/API/GestureEvent).
+    let g0 = 1;
+    const onGesture = (e: Event) => {
+      e.preventDefault();
+      const ge = e as Event & { scale: number; clientX: number; clientY: number };
+      if (e.type === 'gesturestart') g0 = scale;
+      else if (e.type === 'gesturechange' && overPreview(e)) zoomTo(g0 * ge.scale, ge.clientX, ge.clientY);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    for (const t of ['gesturestart', 'gesturechange', 'gestureend']) window.addEventListener(t, onGesture);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('wheel', onWheel);
+      for (const t of ['gesturestart', 'gesturechange', 'gestureend']) window.removeEventListener(t, onGesture);
+    };
+  });
   /** Expanded Data-tree ids (section ids, item ids, 'header'); a preview click replaces the set (collapses everything else) to reveal a field. */
   let open = $state.raw<Set<string>>(new Set());
   /** Preview click -> show that field in the Data tab (no focus change: the caret stays in the preview). */
@@ -241,15 +318,23 @@
     </aside>
 
     <div class="preview-wrap relative flex min-h-0 min-w-0 flex-1 print:block">
-    <main class="canvas flex-1 overflow-auto p-8 print:overflow-visible print:p-0">
-      <div class="page page-glow relative mx-auto bg-white" style="width:{paper.widthMm}mm;min-height:{paper.heightMm}mm;padding:{MARGIN_MM}mm">
+    <main bind:this={canvas} class="canvas flex-1 overflow-auto p-8 print:overflow-visible print:p-0">
+      <div bind:this={sizer} class="zoom-sizer mx-auto" data-testid="zoom-sizer" style="width:{pageW * scale}px;height:{pageH * scale}px">
+      <div bind:offsetWidth={pageW} bind:offsetHeight={pageH} data-testid="zoom-page" class="page page-glow relative bg-white" style="width:{paper.widthMm}mm;min-height:{paper.heightMm}mm;padding:{MARGIN_MM}mm;transform-origin:0 0;transform:{scale === 1 ? 'none' : `scale(${scale})`}">
         <div bind:clientHeight={contentH}>
           <Resume cv={data} {reveal} edit={(file, path, v) => store.updateAt(file, path, v)} {order} {selected} {contacts} photo={photoOn && photoSrc ? { src: photoSrc, mode: photoMode } : undefined} />
         </div>
         <div class="page-end pointer-events-none absolute left-0 right-0 border-t border-dashed border-red-400" style="top:{paper.heightMm - MARGIN_MM}mm" title="End of page 1"></div>
       </div>
+      </div>
     </main>
-    <!-- stage 2: floating zoom pill goes here (position absolute inside .preview-wrap, class no-print) -->
+    <div class="zoom-pill no-print g-glass" data-testid="zoom-pill" role="group" aria-label="Preview zoom">
+      <button type="button" class="zoom-btn" data-testid="zoom-out" aria-label="Zoom out" title="Zoom out (Ctrl/Cmd −)" onclick={() => zoomTo(stepDown(scale))}>−</button>
+      <span class="zoom-pct" data-testid="zoom-pct" aria-live="polite">{Math.round(scale * 100)}%</span>
+      <button type="button" class="zoom-btn" data-testid="zoom-in" aria-label="Zoom in" title="Zoom in (Ctrl/Cmd +)" onclick={() => zoomTo(stepUp(scale))}>+</button>
+      <span class="zoom-sep" aria-hidden="true"></span>
+      <button type="button" class="zoom-btn zoom-fit" data-testid="zoom-fit" aria-pressed={fitMode} title="Fit page to the preview" onclick={zoomFit}>Fit</button>
+    </div>
     </div>
   </div>
 </div>
