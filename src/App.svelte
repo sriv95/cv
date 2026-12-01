@@ -1,6 +1,7 @@
 <script lang="ts">
   import { images } from 'virtual:cv-data';
   import { onDestroy, onMount, tick } from 'svelte';
+  import { flash, moveIndicator, popIn, pressable, zoomEase } from './lib/motion';
   import { anchorShift, clampScale, fitScale, pageCoordAt, stepDown, stepUp, wheelScale } from './lib/zoom';
   import type { DataFile } from './lib/dataset';
   import type { Path } from './lib/store';
@@ -83,8 +84,24 @@
     const r2 = sizer.getBoundingClientRect();
     canvas.scrollLeft += anchorShift(px, target, r2.left, x);
     canvas.scrollTop += anchorShift(py, target, r2.top, y);
+    if (pageEl) zoomEase(pageEl, old, target);
   }
-  const zoomFit = () => (fitMode = true);
+  async function zoomFit() {
+    const old = scale;
+    fitMode = true;
+    await tick();
+    if (pageEl && scale !== old) zoomEase(pageEl, old, scale);
+  }
+  let pageEl = $state<HTMLElement>();
+  let tabsEl = $state<HTMLElement>();
+  let indEl = $state<HTMLElement>();
+  let indFirst = true;
+  $effect(() => {
+    tab;
+    if (!tabsEl || !indEl) return;
+    const a = tabsEl.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (a) { moveIndicator(indEl, a, indFirst); indFirst = false; }
+  });
   const overPreview = (e: { target: EventTarget | null }) => !!canvas && e.target instanceof Node && canvas.contains(e.target);
   onMount(() => {
     readCanvas();
@@ -136,10 +153,7 @@
       if (el) {
         const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
         el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
-        el.classList.remove('data-flash');
-        void el.offsetWidth;
-        el.classList.add('data-flash');
-        setTimeout(() => el.classList.remove('data-flash'), 1000);
+        flash(el);
         return;
       }
       await new Promise((r) => requestAnimationFrame(r));
@@ -240,7 +254,7 @@
 
 <svelte:head>{@html `<style>${pageCss}</style>`}</svelte:head>
 
-<div class="glass-app flex h-screen flex-col font-sans print:block print:h-auto">
+<div {@attach pressable} class="glass-app flex h-screen flex-col font-sans print:block print:h-auto">
   <header class="no-print g-glass g-bar sticky top-0 z-10 flex shrink-0 items-center justify-between px-4 py-2">
     <h1 class="text-sm font-semibold tracking-tight"><span class="g-brand">CV</span> generator</h1>
     <button class="g-primary rounded-md px-3 py-1.5 text-sm font-medium" onclick={() => window.print()}>Export PDF</button>
@@ -249,7 +263,8 @@
   <div class="flex min-h-0 flex-1 print:block">
     <aside class="no-print g-glass g-side flex w-96 shrink-0 flex-col text-sm">
       {#if actions}<VersionBar {init} {actions} />{/if}
-      <div role="tablist" aria-label="Left panel" class="g-tabs m-3 mb-0 flex gap-1 rounded-lg p-1">
+      <div bind:this={tabsEl} role="tablist" aria-label="Left panel" class="g-tabs m-3 mb-0 flex gap-1 rounded-lg p-1">
+        <span bind:this={indEl} class="g-ind" aria-hidden="true"></span>
         {#each [['layout', 'Layout'], ['data', 'Data']] as const as [id, label] (id)}
           <button
             role="tab" aria-selected={tab === id} id="tab-{id}" aria-controls="panel-{id}"
@@ -320,7 +335,7 @@
     <div class="preview-wrap relative flex min-h-0 min-w-0 flex-1 print:block">
     <main bind:this={canvas} class="canvas flex-1 overflow-auto p-8 print:overflow-visible print:p-0">
       <div bind:this={sizer} class="zoom-sizer mx-auto" data-testid="zoom-sizer" style="width:{pageW * scale}px;height:{pageH * scale}px">
-      <div bind:offsetWidth={pageW} bind:offsetHeight={pageH} data-testid="zoom-page" class="page page-glow relative bg-white" style="width:{paper.widthMm}mm;min-height:{paper.heightMm}mm;padding:{MARGIN_MM}mm;transform-origin:0 0;transform:{scale === 1 ? 'none' : `scale(${scale})`}">
+      <div bind:this={pageEl} bind:offsetWidth={pageW} bind:offsetHeight={pageH} data-testid="zoom-page" class="page page-glow relative bg-white" style="width:{paper.widthMm}mm;min-height:{paper.heightMm}mm;padding:{MARGIN_MM}mm;transform-origin:0 0;transform:{scale === 1 ? 'none' : `scale(${scale})`}">
         <div bind:clientHeight={contentH}>
           <Resume cv={data} {reveal} edit={(file, path, v) => store.updateAt(file, path, v)} {order} {selected} {contacts} photo={photoOn && photoSrc ? { src: photoSrc, mode: photoMode } : undefined} />
         </div>
@@ -328,7 +343,7 @@
       </div>
       </div>
     </main>
-    <div class="zoom-pill no-print g-glass" data-testid="zoom-pill" role="group" aria-label="Preview zoom">
+    <div {@attach popIn} class="zoom-pill no-print g-glass" data-testid="zoom-pill" role="group" aria-label="Preview zoom">
       <button type="button" class="zoom-btn" data-testid="zoom-out" aria-label="Zoom out" title="Zoom out (Ctrl/Cmd −)" onclick={() => zoomTo(stepDown(scale))}>−</button>
       <span class="zoom-pct" data-testid="zoom-pct" aria-live="polite">{Math.round(scale * 100)}%</span>
       <button type="button" class="zoom-btn" data-testid="zoom-in" aria-label="Zoom in" title="Zoom in (Ctrl/Cmd +)" onclick={() => zoomTo(stepUp(scale))}>+</button>

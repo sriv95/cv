@@ -11,6 +11,7 @@
   import { toggle, type Contact, type TreeNode } from './selection';
   import type { CvData } from './schema';
   import type { CvStore, FileValues } from './store';
+  import { collapse, reveal, rowFlip } from './motion';
 
   /**
    * The Data tab: one accordion tree. Section rows hold entry cards, cards hold their fields and bullet rows.
@@ -106,9 +107,14 @@
   ] as const;
   const contactLabel: Record<string, string> = { address: 'Address', phone: 'Phone', email: 'Email', github: 'GitHub URL', linkedin: 'LinkedIn URL' };
   const header = $derived(files.header as Record<string, unknown>);
+  // Drag-reorder settle: rows slide from their old place when the order changes.
+  let rootEl = $state<HTMLElement>();
+  const flip_ = rowFlip(() => rootEl);
+  $effect.pre(() => { void order; flip_.before(); });
+  $effect(() => { void order; flip_.after(); });
 </script>
 
-<div class="no-print space-y-1" role="group" aria-label="Data">
+<div bind:this={rootEl} class="no-print space-y-1" role="group" aria-label="Data">
   <!-- Header: pinned first, so no reorder or hide; expand only. -->
   <div data-path={dataPathAttr('header')}>
     <div class="flex items-center gap-1 py-0.5 pr-1">
@@ -117,7 +123,7 @@
       <span class="min-w-0 flex-1 truncate font-semibold">Header</span>
     </div>
     {#if open.has('header')}
-      <div class="ml-6 space-y-2 g-rail py-1 pl-3">
+      <div class="ml-6 space-y-2 g-rail py-1 pl-3" in:reveal|local out:collapse|local>
         {#each headerFields as [key, label, optional] (key)}
           <div data-path={dataPathAttr('header', [key])}><Field ctx={ctxOf('header')} path={[key]} value={header[key]} {label} {optional} /></div>
         {/each}
@@ -149,7 +155,7 @@
     <div data-path={dataPathAttr(sid)}>
       {@render row(n, null, i, sectionNodes.length, true)}
       {#if open.has(n.id)}
-        <div class="ml-6 space-y-1 g-rail py-1 pl-2">
+        <div class="ml-6 space-y-1 g-rail py-1 pl-2" in:reveal|local out:collapse|local>
           <div data-path={dataPathAttr(sid, ['title'])}><Field ctx={ctxOf(sid)} path={['title']} value={(files[sid] as { title: string }).title} label="Section title" /></div>
           {#each kids(n) as c, ci (c.id)}
             {@const idx = itemsOf(sid).findIndex((x) => x.id === c.id)}
@@ -158,7 +164,7 @@
               <div data-path={dataPathAttr(sid, ['items', idx])}>
                 {@render row(c, n.id, ci, kids(n).length, false)}
                 {#if open.has(c.id)}
-                  <div class="ml-6 space-y-2 g-subcard rounded-lg p-2">
+                  <div class="ml-6 space-y-2 g-subcard rounded-lg p-2" in:reveal|local out:collapse|local>
                     {#each def.fields as f (f.key)}
                       <div data-path={dataPathAttr(sid, ['items', idx, f.key])}>
                         <Field ctx={ctxOf(sid)} path={['items', idx, f.key]} value={it[f.key]} label={f.label} optional={f.optional} multiline={f.multiline} />

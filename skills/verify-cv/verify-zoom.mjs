@@ -31,7 +31,7 @@ for (let i = 0; i < 60; i++) { try { if ((await fetch(base)).ok) break; } catch 
 
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce' });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(base); await page.waitForSelector('.page h1'); await page.evaluate(() => document.fonts.ready);
   const T = (id) => page.getByTestId(id);
