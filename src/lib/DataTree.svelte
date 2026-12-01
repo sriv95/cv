@@ -137,7 +137,7 @@
             <div data-row data-path={dataPathAttr('header', [c.key])} role="presentation" class={rowCls('#contacts', c.key)}
               ondragover={(e) => dragOver(e, '#contacts', c.key)} ondrop={(e) => dropContact(e, i)}>
               {@render handle('#contacts', c.key, c.label)}
-              <input type="checkbox" class="accent-accent-600" bind:checked={c.on} aria-label="Show {c.label}" />
+              <input type="checkbox" bind:checked={c.on} aria-label="Show {c.label}" />
               <div class="min-w-0 flex-1"><Field ctx={ctxOf('header')} path={[c.key]} value={header[c.key]} label={contactLabel[c.key] ?? c.label} optional={c.key === 'phone'} /></div>
               <input class="w-28 min-w-0 shrink-0 g-input rounded-md px-1.5 py-0.5 text-xs" bind:value={c.text}
                 aria-label="{c.label} text in this layout only" title="Overrides the printed {c.label} in this layout only" placeholder="Layout override" />
@@ -184,7 +184,7 @@
                             <div data-row data-path={dataPathAttr(sid, ['items', idx, 'bullets', bidx])} role="presentation" class={rowCls(c.id, b.id)}
                               ondragover={(e) => dragOver(e, c.id, b.id)} ondrop={(e) => dropTreeRow(e, c.id, bi)}>
                               {@render handle(c.id, b.id, b.label)}
-                              <input type="checkbox" class="accent-accent-600" checked={selected.has(b.id)} onchange={() => (selected = toggle(data, selected, b.id))} aria-label={b.label} />
+                              <input type="checkbox" checked={selected.has(b.id)} onchange={() => (selected = toggle(data, selected, b.id))} aria-label={b.label} />
                               <span aria-hidden="true">•</span>
                               <div class="min-w-0 flex-1" data-path={dataPathAttr(sid, ['items', idx, 'bullets', bidx, 'text'])}>
                                 <Field ctx={ctxOf(sid)} path={['items', idx, 'bullets', bidx, 'text']} value={(it.bullets ?? [])[bidx].text} label="Bullet {bidx + 1}" hideLabel multiline />
@@ -196,7 +196,7 @@
                             <div data-row role="presentation" class={rowCls(c.id, b.id)} ondragover={(e) => dragOver(e, c.id, b.id)} ondrop={(e) => dropTreeRow(e, c.id, bi)}>
                               {@render handle(c.id, b.id, b.label)}
                               <label class="flex min-w-0 flex-1 items-center gap-1.5">
-                                <input type="checkbox" class="accent-accent-600" checked={selected.has(b.id)} onchange={() => (selected = toggle(data, selected, b.id))} />
+                                <input type="checkbox" checked={selected.has(b.id)} onchange={() => (selected = toggle(data, selected, b.id))} />
                                 <span class="truncate" title={b.label}>{b.label}</span>
                               </label>
                               {@render arrows(b.label, bi === 0, bi === bs.length - 1, () => (order = moveNodeUp(order, c.id, b.id)), () => (order = moveNodeDown(order, c.id, b.id)))}
@@ -249,7 +249,7 @@
     {@render handle(group, n.id, n.label)}
     {@render caret(n.label, n.id)}
     <label class="flex min-w-0 flex-1 items-center gap-1.5">
-      <input type="checkbox" class="accent-accent-600" checked={selected.has(n.id)} onchange={() => (selected = toggle(data, selected, n.id))} />
+      <input type="checkbox" checked={selected.has(n.id)} onchange={() => (selected = toggle(data, selected, n.id))} />
       <span class="truncate {bold ? 'font-semibold' : ''}" title={n.label}>{n.label}</span>
     </label>
     {@render arrows(n.label, index === 0, index === count - 1, () => (order = moveNodeUp(order, parent, n.id)), () => (order = moveNodeDown(order, parent, n.id)))}

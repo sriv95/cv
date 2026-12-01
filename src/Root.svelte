@@ -59,5 +59,5 @@
 {:then init}
   <App bind:this={app} {init} actions={init.versionId === null ? undefined : actionsFor(init)} api={init.versionId === null ? undefined : api} />
 {:catch e}
-  <p role="alert" class="p-4 text-sm text-red-700">Could not load: {e.message} <button class="underline" onclick={() => (p = load())}>Retry</button></p>
+  <p role="alert" class="p-4 text-sm text-zinc-900">Could not load: {e.message} <button class="underline" onclick={() => (p = load())}>Retry</button></p>
 {/await}

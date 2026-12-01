@@ -255,13 +255,8 @@
 <svelte:head>{@html `<style>${pageCss}</style>`}</svelte:head>
 
 <div {@attach pressable} class="glass-app flex h-screen flex-col font-sans print:block print:h-auto">
-  <header class="no-print g-glass g-bar sticky top-0 z-10 flex shrink-0 items-center justify-between px-4 py-2">
-    <h1 class="text-sm font-semibold tracking-tight"><span class="g-brand">CV</span> generator</h1>
-    <button class="g-primary rounded-md px-3 py-1.5 text-sm font-medium" onclick={() => window.print()}>Export PDF</button>
-  </header>
-
   <div class="flex min-h-0 flex-1 print:block">
-    <aside class="no-print g-glass g-side flex w-96 shrink-0 flex-col text-sm">
+    <aside class="no-print g-glass g-capsule flex w-96 shrink-0 flex-col text-sm">
       {#if actions}<VersionBar {init} {actions} />{/if}
       <div bind:this={tabsEl} role="tablist" aria-label="Left panel" class="g-tabs m-3 mb-0 flex gap-1 rounded-lg p-1">
         <span bind:this={indEl} class="g-ind" aria-hidden="true"></span>
@@ -294,7 +289,7 @@
             <section class={card}>
               <div class="flex justify-between font-medium"><span>One-page fit</span><span>{Math.round(meter.ratio * 100)}%</span></div>
               <div class="mt-2 h-2 overflow-hidden rounded-full g-track">
-                <div class="g-fill h-full rounded-full {meter.overflow ? 'bg-red-500' : meter.ratio > 0.92 ? 'bg-amber-400' : 'bg-emerald-500'}" style="width:{Math.min(100, meter.ratio * 100)}%"></div>
+                <div class="g-fill h-full rounded-full " data-state={meter.overflow ? 'over' : meter.ratio > 0.92 ? 'warn' : 'ok'} style="width:{Math.min(100, meter.ratio * 100)}%"></div>
               </div>
               {#if meter.overflow}
                 <p class="mt-2 g-err" role="alert">Overflows one {paper.label} page ({meter.pages} pages). Uncheck something.</p>
@@ -305,7 +300,7 @@
               <h2 class={heading}>Photo</h2>
               <div class="g-sep mb-2 space-y-1 pb-2">
                 <label class="flex items-center gap-2 font-medium">
-                  <input type="checkbox" class="accent-accent-600" bind:checked={photoOn} disabled={!photoSrc} /> Photo
+                  <input type="checkbox" bind:checked={photoOn} disabled={!photoSrc} /> Photo
                 </label>
                 {#if !photoSrc}<p class="g-muted text-xs">Upload a photo</p>{/if}
                 <label class="block text-xs">Upload photo
@@ -314,8 +309,8 @@
                 {#if photoOn && photoSrc}
                   <fieldset class="text-xs">
                     <legend class="sr-only">Text position</legend>
-                    <label class="mr-3"><input type="radio" class="accent-accent-600" name="photo-mode" value="page" bind:group={photoMode} /> Page-centered</label>
-                    <label><input type="radio" class="accent-accent-600" name="photo-mode" value="remaining" bind:group={photoMode} /> Centered in remaining space</label>
+                    <label class="mr-3"><input type="radio" name="photo-mode" value="page" bind:group={photoMode} /> Page-centered</label>
+                    <label><input type="radio" name="photo-mode" value="remaining" bind:group={photoMode} /> Centered in remaining space</label>
                   </fieldset>
                 {/if}
               </div>
@@ -330,6 +325,9 @@
           </div>
         {/if}
       </div>
+      <div class="shrink-0 p-3 pt-0">
+        <button class="g-primary w-full rounded-full px-3 py-2 text-sm font-medium" onclick={() => window.print()}>Export PDF</button>
+      </div>
     </aside>
 
     <div class="preview-wrap relative flex min-h-0 min-w-0 flex-1 print:block">
@@ -339,7 +337,7 @@
         <div bind:clientHeight={contentH}>
           <Resume cv={data} {reveal} edit={(file, path, v) => store.updateAt(file, path, v)} {order} {selected} {contacts} photo={photoOn && photoSrc ? { src: photoSrc, mode: photoMode } : undefined} />
         </div>
-        <div class="page-end pointer-events-none absolute left-0 right-0 border-t border-dashed border-red-400" style="top:{paper.heightMm - MARGIN_MM}mm" title="End of page 1"></div>
+        <div class="page-end pointer-events-none absolute left-0 right-0 border-t border-dashed border-zinc-500" style="top:{paper.heightMm - MARGIN_MM}mm" title="End of page 1"></div>
       </div>
       </div>
     </main>
