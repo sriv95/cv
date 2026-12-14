@@ -35,14 +35,35 @@ export function pressable(root: HTMLElement) {
   };
 }
 
-/** Svelte transition (use with `|local`): spring-free height + fade for tree expand/collapse and card open/close. */
+const revealing = new WeakMap<Element, ReturnType<typeof animate>>();
+/**
+ * Svelte transition (use with `|local`): spring-free height + fade for tree expand/collapse and card open/close.
+ * motion commits the last keyframe (a fixed px height) as an inline style when the animation ends, so an open node would stay
+ * locked at that height while its content grows or shrinks. We clear the committed height/opacity at the end of every
+ * animation; an interrupted one is stopped first and the new one starts from the height the node is showing.
+ */
 export function reveal(node: HTMLElement, { out = false }: { out?: boolean } = {}) {
   if (calm()) return { duration: 0 };
-  const h = node.getBoundingClientRect().height;
+  const interrupted = revealing.has(node);
+  const shown = node.getBoundingClientRect().height;
+  const alpha = interrupted ? parseFloat(getComputedStyle(node).opacity) : out ? 1 : 0;
+  revealing.get(node)?.stop();
+  node.style.height = ''; // natural height, not the px a stopped animation committed
   const prev = node.style.overflow;
   node.style.overflow = 'hidden';
-  const a = animate(node, out ? { height: [`${h}px`, '0px'], opacity: [1, 0] } : { height: ['0px', `${h}px`], opacity: [0, 1] }, { duration: 0.2, ease: 'easeOut' });
-  a.finished.then(() => { node.style.overflow = prev; }, () => {});
+  const full = node.getBoundingClientRect().height;
+  const from = interrupted ? shown : out ? full : 0;
+  const to = out ? 0 : full;
+  const a = animate(node, { height: [`${from}px`, `${to}px`], opacity: [alpha, out ? 0 : 1] }, { duration: 0.2, ease: 'easeOut' });
+  revealing.set(node, a);
+  const done = () => {
+    if (revealing.get(node) !== a) return; // a newer reveal owns the node now
+    revealing.delete(node);
+    node.style.overflow = prev;
+    node.style.height = '';
+    node.style.opacity = '';
+  };
+  a.finished.then(done, done);
   return { duration: 200 };
 }
 export const collapse = (node: HTMLElement) => reveal(node, { out: true });
