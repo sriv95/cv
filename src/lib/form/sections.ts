@@ -65,6 +65,7 @@ export const SECTION_DEFS: Record<SectionId, SectionDef> = {
     fields: [
       { key: 'name', label: 'Name' },
       { key: 'description', label: 'Description', optional: true },
+      { key: 'location', label: 'Location', optional: true },
       { key: 'date', label: 'Date', optional: true },
     ],
     bullets: true,

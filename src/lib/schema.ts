@@ -70,7 +70,7 @@ export const award = z.preprocess(
     }
     return v;
   },
-  z.object({ id, name: text, description: text.optional(), date: date.optional(), bullets }),
+  z.object({ id, name: text, description: text.optional(), location: text.optional(), date: date.optional(), bullets }),
 );
 
 const section = <T extends z.ZodType>(item: T) =>

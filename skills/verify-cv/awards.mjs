@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Awards-like-projects check (real server + browser). Usage: node skills/verify-cv/awards.mjs [outDir]  (npm run verify:awards)
-// Throwaway: temp DB seeded from a COPY of data.example/ with 3 awards (full, name+date only, name+bullets), free port (never 8095).
+// Throwaway: temp DB seeded from a COPY of data.example/ with 6 awards (full, name+date only, name+bullets, location+date, location only, long title+location), free port (never 8095).
 // a award with description+bullets: "Name | Description" (<i> description), <i> date right, <ul> below, same DOM skeleton as a project entry.
 // b no description -> no " | "; no bullets -> no <ul>, no extra gap. Checked in preview and in the print PDF text.
 // d Data tab: "+ Add bullet" on an award stored without a bullets key works (no "not a list" alert).
+// e location: "Location | <i>date</i>" right (as Experience), location only has no separator, date only / neither as before. Long location + long title: no overlap, no overflow.
+// f Data tab Location edit persists after reload; inline edit of location saves and reveals the Data tab field.
+// g Projects entry markup (skeleton and text) equals PROJECTS_MAIN, frozen from what main rendered before awards got a location (commit d1f1b6b).
 // c Data tab Awards form edit (name/description/date/bullet) saves, GET and reload show it. Projects entry markup unchanged by it.
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -20,6 +23,12 @@ let fails = 0;
 const ok = (id, c, note = '') => { console.log(`${c ? 'PASS' : 'FAIL'} ${id}${note ? ' - ' + note : ''}`); if (!c) fails++; };
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); s.on('error', rej); });
 const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+
+// Frozen from commit d1f1b6b (main before the award location change), seeded data.example Projects entry.
+const PROJECTS_MAIN = {
+  skel: '<div class="mb-1"><div class="flex justify-between"><span><b></b><i></i></span><i></i></div><ul class="list-disc pl-5 marker:text-[9pt]"><li class="pl-1"></li></ul></div>',
+  text: 'Example App | TypeScript, Svelte 2024 Built a placeholder application end to end.',
+};
 
 const AWARDS = `title: Awards
 items:
@@ -40,6 +49,17 @@ items:
     bullets:
       - id: award-nodate-1
         text: Only bullet.
+  - id: award-locdate
+    name: Located Award
+    location: Lyon, France
+    date: 2020
+  - id: award-loconly
+    name: Place Only Award
+    location: Oslo, Norway
+  - id: award-long
+    name: An Exceptionally Long Award Title For The Overall Best Interdisciplinary Research Contribution
+    location: Extraordinarily Long Location Name, Some Very Remote Region, Another Country
+    date: 2019
 `;
 
 let tmp, srv, browser, cleaned = false;
@@ -95,8 +115,8 @@ async function main() {
 
   await load();
   const aw = await entries('Awards'), pr = await entries('Projects');
-  ok('setup 3 awards + 1 project in preview', aw.length === 3 && pr.length === 1, `${aw.length} awards, ${pr.length} projects`);
-  const [full, plain, nodate] = aw;
+  ok('setup 6 awards + 1 project in preview', aw.length === 6 && pr.length === 1, `${aw.length} awards, ${pr.length} projects`);
+  const [full, plain, nodate, locdate, loconly, long] = aw;
   console.log('INFO award texts: ' + JSON.stringify(aw.map((a) => a.text)));
   ok('a full award text "Full Award | Org Alpha 2023"', full.text.startsWith('Full Award | Org Alpha 2023'), full.text);
   ok('a name bold, italics = [description, date]', full.bold === 'Full Award' && JSON.stringify(full.italics) === '["Org Alpha","2023"]', JSON.stringify(full.italics));
@@ -115,6 +135,20 @@ async function main() {
   ok('b no bullets -> no <ul>/<li>', plain.ul === 0 && plain.li === 0);
   ok('b no-bullet entry has no extra gap (height == one row)', Math.abs(plain.height - nodate.height + 0) >= 0 && plain.height < full.height / 2 && plain.height <= 20, `plain ${plain.height}px, full ${full.height}px`);
   ok('b no date -> no date italic', nodate.italics.length === 0);
+  // e: location
+  ok('e location + date: "Located Award Lyon, France | 2020", date italic, location not italic', locdate.text === 'Located Award Lyon, France | 2020' && JSON.stringify(locdate.italics) === '["2020"]', locdate.text);
+  ok('e location only: no separator, no italic', loconly.text === 'Place Only Award Oslo, Norway' && loconly.italics.length === 0, loconly.text);
+  ok('e date only (Plain Award) and neither (Bulleted Award) unchanged', plain.text === 'Plain Award 2021' && JSON.stringify(plain.italics) === '["2021"]' && nodate.text.startsWith('Bulleted Award') && !nodate.text.includes('|') && nodate.italics.length === 0, `${plain.text} / ${nodate.text}`);
+  const rowGeo = (idx) => page.evaluate((idx) => {
+    const sec = [...document.querySelectorAll('.resume section')].find((s) => s.querySelector('h2')?.textContent.trim() === 'Awards');
+    const e = sec.querySelectorAll(':scope > div.mb-1')[idx]; const row = e.firstElementChild; const [l, r] = [...row.children];
+    const lr = l.getBoundingClientRect(), rr = r.getBoundingClientRect(), er = e.getBoundingClientRect(), res = document.querySelector('.resume').getBoundingClientRect();
+    return { rightEdge: Math.round((er.right - rr.right) * 10) / 10, overlap: lr.right > rr.left + 0.5 && lr.bottom > rr.top + 0.5 && rr.bottom > lr.top + 0.5, over: rr.right > res.right + 0.5 || lr.left < res.left - 0.5 || e.scrollWidth > e.clientWidth + 0.5, right: r.textContent };
+  }, idx);
+  const gl = await rowGeo(3), gl2 = await rowGeo(4), gl3 = await rowGeo(5);
+  ok('e location + date right-aligned like Experience (" | " between)', gl.rightEdge < 2 && gl.right === 'Lyon, France | 2020' && gl2.rightEdge < 2, JSON.stringify([gl, gl2]));
+  ok('e long location + long title: no overlap, no overflow', !gl3.overlap && !gl3.over, JSON.stringify(gl3));
+  await page.screenshot({ path: path.join(out, 'awards-location.png') });
   const prBefore = pr[0].text;
   console.log('INFO project text: ' + prBefore);
   await page.screenshot({ path: path.join(out, 'awards-preview.png') });
@@ -123,6 +157,7 @@ async function main() {
   ok('a PDF 1 page', p1.pages === 1, `${p1.pages}`);
   ok('a PDF has "Full Award | Org Alpha" + date + bullets', /Full Award \| Org Alpha/.test(p1.text) && p1.text.includes('2023') && p1.text.includes('First award bullet.') && p1.text.includes('Second award bullet.'), p1.text.slice(p1.text.indexOf('Awards')));
   ok('b PDF: Plain/Bulleted Award have no " | "', /Plain Award(?! \|)/.test(p1.text) && /Bulleted Award(?! \|)/.test(p1.text) && (p1.text.match(/Award \|/g) || []).length === 1);
+  ok('e PDF has "Lyon, France | 2020" and "Oslo, Norway"', p1.text.includes('Lyon, France | 2020') && p1.text.includes('Oslo, Norway'));
   ok('projects entry in PDF', p1.text.includes('Example App | TypeScript, Svelte'));
 
   // c: Data tab Awards form
@@ -155,6 +190,25 @@ async function main() {
   ok('c PDF shows edits', p2.text.includes('Edited Award') && p2.text.includes('2025') && p2.text.includes('Edited bullet one') && p2.pages === 1);
   const pr2 = (await entries('Projects'))[0];
   ok('projects entry unchanged', pr2.text === prBefore && pr2.skel === pr[0].skel, pr2.text);
+  ok('g projects entry markup equals frozen main markup', pr[0].skel === PROJECTS_MAIN.skel && pr[0].text === PROJECTS_MAIN.text, `\nmain: ${PROJECTS_MAIN.skel}\nnow:  ${pr[0].skel}\n${pr[0].text}`);
+  // f: Data tab Location edit persists; inline edit of location reveals the Data tab field and saves
+  const dl = await openAward(3, 'Located Award');
+  await dl.getByLabel('Location', { exact: true }).first().fill('Bergen, Norway'); await savedSel(); await sleep(400);
+  ok('f GET shows edited location', (await awardsApi())[3].location === 'Bergen, Norway');
+  await load();
+  ok('f reload renders edited location', (await entries('Awards'))[3].text === 'Located Award Bergen, Norway | 2020', (await entries('Awards'))[3].text);
+  const dl2 = await openAward(3, 'Located Award');
+  ok('f form shows persisted location', (await dl2.getByLabel('Location', { exact: true }).first().inputValue()) === 'Bergen, Norway');
+  await page.click('#tab-preview').catch(() => {});
+  await load();
+  await page.locator('.resume section:has(h2:text-is("Awards")) > div.mb-1').nth(3).locator('[data-ie]').filter({ hasText: 'Bergen' }).click();
+  await sleep(500);
+  ok('f inline click on location opens the editor', (await page.locator('.resume [contenteditable]').count()) === 1);
+  ok('f inline click reveals the Data tab Location field', (await page.locator('[data-path="awards:items.3.location"]').count()) > 0);
+  await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type('Tromso, Norway'); await page.keyboard.press('Enter'); await savedSel(); await sleep(500);
+  ok('f inline edit saves location', (await awardsApi())[3].location === 'Tromso, Norway');
+  await load();
+  ok('f inline edit persists after reload', (await entries('Awards'))[3].text === 'Located Award Tromso, Norway | 2020', (await entries('Awards'))[3].text);
   // d: add a bullet to the award that has no bullets key
   const d3 = await openAward(1, 'Plain Award');
   await d3.getByRole('button', { name: '+ Add bullet' }).click(); await sleep(300);

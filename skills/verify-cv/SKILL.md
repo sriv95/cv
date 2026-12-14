@@ -77,7 +77,9 @@ Separate script. Builds the client and the Rust server (`server/target/debug/cv-
 
     npm run verify:awards     # node skills/verify-cv/awards.mjs [outDir]
 
-Separate script, same throwaway setup as `verify:edit` (temp DB from a COPY of `data.example/` with 3 awards, free port). Checks awards render like projects (`Name | Description`, italic date right, bullets below, same DOM skeleton), no ` | ` without description, no `<ul>` without bullets, PDF text, Data tab Awards form edit persists after reload, and the project entry is unchanged. Evidence: `awards-preview.png`, `awards-pdf.pdf`, `awards-pdf-edited.pdf`.
+Separate script, same throwaway setup as `verify:edit` (temp DB from a COPY of `data.example/` with 6 awards, free port). Checks awards render like projects (`Name | Description`, italic date right, bullets below, same DOM skeleton), no ` | ` without description, no `<ul>` without bullets, PDF text, Data tab Awards form edit persists after reload, and the project entry is unchanged.
+
+Award `location` (optional, shown as `Location | <i>date</i>` on the right like Experience): the script checks location plus date, location only (no separator), date only, neither, one long title with a long location (no overlap, no overflow), a Data tab Location edit that survives reload, and an inline edit of the location that opens the matching Data tab field. The Projects entry markup (skeleton and text of the seeded entry) is compared with a copy frozen in `awards.mjs` (`PROJECTS_MAIN`, captured from commit `d1f1b6b`, main before the location change). It needs no baseline build and still fails after the branch is committed or merged. If the Projects markup changes on purpose, recapture it from a build of the new main. Evidence: `awards-preview.png`, `awards-location.png`, `awards-pdf.pdf`, `awards-pdf-edited.pdf`.
 
 ## Data tab tree
 

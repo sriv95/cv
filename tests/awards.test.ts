@@ -15,6 +15,19 @@ describe('award schema', () => {
     expect(a.date).toBe('2022');
     expect(a.bullets).toHaveLength(1);
   });
+  it('parses an award with a location', () => {
+    const a = award.parse({ id: 'a1', name: 'Prize', location: 'Paris', date: 2022 });
+    expect(a).toEqual({ id: 'a1', name: 'Prize', location: 'Paris', date: '2022', bullets: [] });
+  });
+  it('an award without location stays valid and gets no location key', () => {
+    const a = award.parse({ id: 'a1', name: 'Prize', date: 2022 });
+    expect('location' in a).toBe(false);
+  });
+  it('the Awards form offers an optional Location field, absent from new entries', () => {
+    const f = SECTION_DEFS.awards.fields.find((x) => x.key === 'location');
+    expect(f).toMatchObject({ label: 'Location', optional: true });
+    expect(SECTION_DEFS.awards.blank).not.toHaveProperty('location');
+  });
   it('loads legacy { text } as name', () => {
     expect(award.parse({ id: 'a1', text: 'Old', date: '2020' })).toEqual({ id: 'a1', name: 'Old', date: '2020', bullets: [] });
   });
