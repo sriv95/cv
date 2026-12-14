@@ -49,7 +49,6 @@ export function reveal(node: HTMLElement, { out = false }: { out?: boolean } = {
   const alpha = interrupted ? parseFloat(getComputedStyle(node).opacity) : out ? 1 : 0;
   revealing.get(node)?.stop();
   node.style.height = ''; // natural height, not the px a stopped animation committed
-  const prev = node.style.overflow;
   node.style.overflow = 'hidden';
   const full = node.getBoundingClientRect().height;
   const from = interrupted ? shown : out ? full : 0;
@@ -59,7 +58,7 @@ export function reveal(node: HTMLElement, { out = false }: { out?: boolean } = {
   const done = () => {
     if (revealing.get(node) !== a) return; // a newer reveal owns the node now
     revealing.delete(node);
-    node.style.overflow = prev;
+    node.style.overflow = '';
     node.style.height = '';
     node.style.opacity = '';
   };
