@@ -15,7 +15,7 @@ Open `http://127.0.0.1:8095/cv/`. The port is bound to your machine only.
 
 ## Your data
 
-Your CV lives in a `data/` folder next to this README. Git ignores it, so it stays private. If `data/` is missing, the app uses the placeholder CV in `data.example/` and prints one warning.
+Your CV lives in a `data/` folder next to this README. Git ignores it, so it stays private. If `data/` is missing, the build uses the placeholder CV in `data.example/` and prints one warning.
 
 To start, copy `data.example/` to `data/` and edit the files:
 
@@ -23,7 +23,7 @@ To start, copy `data.example/` to `data/` and edit the files:
 - `education.yaml`, `skills.yaml`, `experience.yaml`, `projects.yaml`, `awards.yaml`: one file per section.
 - `presets.yaml`: saved views that choose which sections to show and in what order.
 
-Every item has an `id` in kebab-case, such as `my-first-job`. Ids must be unique across all files. A file with bad data stops the app and names the file, the path and the problem.
+Every item has an `id` in kebab-case, such as `my-first-job`. Ids must be unique across all files. A file with bad data makes the build fail. The error names the file, the path and the problem.
 
 The first time the server starts with an empty database, it imports `data/` as version `main`. After that it never re-imports, so later edits to the YAML files do not reach the app. Make later edits in the app itself. It keeps them as versions you can create, rename and delete.
 
