@@ -1,57 +1,43 @@
 # cv
 
-Local-only static CV generator (Vite + TypeScript + Svelte 5 + Tailwind v4). Personal data lives in data/ (gitignored).
+A CV builder that runs on your own machine. You edit your details in a side panel, pick which items to show, and see the CV on a paper preview. Export PDF prints it. Nothing leaves your computer.
 
+## Run it
 
-## Data
-
-`data/*.yaml` is read at build time and validated with zod (`src/lib/schema.ts`). Bad data fails dev and build with file, path and message. If `data/` is missing, `data.example/` is used and one warning is printed. Files: `header`, `education`, `skills`, `experience`, `projects`, `awards`, `presets`.
-
-Ids: every item and bullet has an explicit kebab-case `id`; a section's id is its file name. Ids are unique across all files. Presets (`presets.yaml`) are `{id, name, order?, include?}`: `order` lists section ids, `include` lists section/item/bullet ids to show (both optional: default order, show all). Unknown ids fail validation.
-
-## Commands
-
-`npm run dev`, `npm run build`, `npm test`, `npm run typecheck`.
-
-## Server (Docker)
-
-The app runs as a Rust server (`server/`, axum + SQLite) that serves the built UI and stores CV versions in a SQLite file. The image is `FROM scratch`: the static `cv-server` binary and `dist/`.
-
-Build (from the repo root; the Rust step uses one job to fit a small VM):
+You need Docker. From this folder:
 
 ```
 docker build -t cv-server:dev .
-```
-
-Run with compose (project name `cv`, port on `127.0.0.1:8095` only, DB in the named volume `cv-db`, `data/` mounted read-only at `/seed`):
-
-```
 docker compose -f deploy/compose.yaml up -d
 ```
 
-The app answers at `http://127.0.0.1:8095/cv/` directly, and at `/` for a proxy that strips the `/cv` prefix.
+Open `http://127.0.0.1:8095/cv/`. The port is bound to your machine only.
 
-Seed: set `CV_SEED_DIR` to use another seed folder (default `../data`, relative to `deploy/`). On the first start with an empty DB, the server imports `/seed` (your `data/`) as version `main`. It never re-imports after that, so later edits to `data/` do not reach the DB.
+## Your data
 
-Backup: the Export button gives a zip per version. For the whole DB, run an online SQLite backup into the volume and copy it out:
+Your CV lives in a `data/` folder next to this README. Git ignores it, so it stays private. If `data/` is missing, the app uses the placeholder CV in `data.example/` and prints one warning.
+
+To start, copy `data.example/` to `data/` and edit the files:
+
+- `header.yaml`: name, contact details, photo.
+- `education.yaml`, `skills.yaml`, `experience.yaml`, `projects.yaml`, `awards.yaml`: one file per section.
+- `presets.yaml`: saved views that choose which sections to show and in what order.
+
+Every item has an `id` in kebab-case, such as `my-first-job`. Ids must be unique across all files. A file with bad data stops the app and names the file, the path and the problem.
+
+The first time the server starts with an empty database, it imports `data/` as version `main`. After that it never re-imports, so later edits to the YAML files do not reach the app. Make later edits in the app itself. It keeps them as versions you can create, rename and delete.
+
+## Export and back up
+
+- Click Export PDF in the app to print the CV to PDF.
+- Download a version as a zip from `http://127.0.0.1:8095/cv/api/versions/<id>/export`, where `<id>` is the version number.
+- Back up the whole database:
 
 ```
 docker exec cv-cv-1 /cv-server backup /data/backup.db
 docker cp cv-cv-1:/data/backup.db ./cv-backup.db
 ```
 
-Healthcheck: `cv-server healthcheck` requests `/healthz` on the local port (the image has no shell or curl).
+## More
 
-Caddy: inside the existing `:80` block, before the catch-all `handle`. Check with `caddy validate`, apply with `caddy reload`.
-
-```
-	@cv_denied {
-		path /cv /cv/*
-		not remote_ip 100.64.0.0/10 127.0.0.1/8
-	}
-	respond @cv_denied 403
-	redir /cv /cv/
-	handle_path /cv/* {
-		reverse_proxy localhost:8095
-	}
-```
+Architecture, commands, tests, the data format and deployment behind a proxy are in [src/README.md](src/README.md).
